@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { initializeDatabase } from '../database/client';
+import { colors, radii, spacing, typography } from '../theme';
+
+export default function RootLayout() {
+  const [status, setStatus] = useState('loading');
+  const [errorMessage, setErrorMessage] = useState(null);
+
+  const startDatabase = useCallback(async () => {
+    setStatus('loading');
+    setErrorMessage(null);
+
+    try {
+      await initializeDatabase();
+      setStatus('ready');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to open local database.');
+      setStatus('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    startDatabase();
+  }, [startDatabase]);
+
+  if (status === 'loading') {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.centered}>
+          <StatusBar style="dark" />
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.statusText}>Initializing local storage…</Text>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.centered}>
+          <StatusBar style="dark" />
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>Local database failed to start</Text>
+            <Text style={styles.errorBody}>{errorMessage}</Text>
+            <Pressable style={styles.retryButton} onPress={startDatabase}>
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  centered: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  statusText: {
+    ...typography.body,
+    marginTop: spacing.md,
+  },
+  errorCard: {
+    width: '100%',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: spacing.lg,
+  },
+  errorTitle: {
+    ...typography.heading,
+    color: colors.danger,
+    marginBottom: spacing.sm,
+  },
+  errorBody: {
+    ...typography.body,
+    marginBottom: spacing.md,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.sm,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+});

@@ -31,7 +31,7 @@ Acceptance:
 - No unapproved code changes.
 - Product owner approves the plan.
 
-Status: `NOT STARTED`
+Status: `DONE`
 
 ### Phase 1 – Mobile foundation
 **Goal:** Create a runnable React Native + Expo JavaScript application.
@@ -49,7 +49,7 @@ Acceptance:
 - SQLite can create and read a test record.
 - No TypeScript introduced without approval.
 
-Status: `NOT STARTED`
+Status: `DONE`
 
 ### Phase 2 – Reminder CRUD
 **Goal:** Store and manage reminders locally.
@@ -67,7 +67,7 @@ Acceptance:
 - Input validation works.
 - Data is stored in SQLite, not only in app state.
 
-Status: `NOT STARTED`
+Status: `PLANNED`
 
 ### Phase 3 – Basic local notifications
 **Goal:** Prove that a one-time reminder can notify the user.
@@ -204,9 +204,9 @@ Update this table only after work has been reviewed.
 
 | Phase | Status | Owner review | Notes |
 |---|---|---|---|
-| 0 – Planning | NOT STARTED | Pending | |
-| 1 – Foundation | NOT STARTED | Pending | |
-| 2 – Reminder CRUD | NOT STARTED | Pending | |
+| 0 – Planning | DONE | Approved | Routes in `mobile/src/app/`; Expo SDK 58 JS-only |
+| 1 – Foundation | DONE | Approved | Expo Router (`src/app/`), theme, `expo-sqlite` + migrations, 9 Jest tests passing |
+| 2 – Reminder CRUD | PLANNED | Pending | Implementation plan submitted for approval |
 | 3 – Basic notifications | NOT STARTED | Pending | |
 | 4 – Actions and snooze | NOT STARTED | Pending | |
 | 5 – Recurrence | NOT STARTED | Pending | |
