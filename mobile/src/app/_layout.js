@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { initializeDatabase } from '../database/client';
+import { configureForegroundHandler } from '../services/notifications/expoNotificationAdapter';
 import { colors, radii, spacing, typography } from '../theme';
 
 export default function RootLayout() {
@@ -16,6 +17,9 @@ export default function RootLayout() {
 
     try {
       await initializeDatabase();
+      await configureForegroundHandler().catch(() => {
+        // Notification handler setup failure should not block local database access.
+      });
       setStatus('ready');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to open local database.');

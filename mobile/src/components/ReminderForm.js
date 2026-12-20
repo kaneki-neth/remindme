@@ -52,19 +52,17 @@ export function ReminderForm({
     setPickerMode('time');
   };
 
-  const handlePickerChange = (event, selectedDate) => {
+  const handleValueChange = (_event, selectedDate) => {
     if (Platform.OS === 'android') {
       setPickerMode(null);
-      if (event.type === 'dismissed' || !selectedDate) {
-        return;
-      }
-      setDueDate(selectedDate);
-      return;
     }
-
     if (selectedDate) {
       setDueDate(selectedDate);
     }
+  };
+
+  const handleDismiss = () => {
+    setPickerMode(null);
   };
 
   const handleSubmit = () => {
@@ -203,7 +201,8 @@ export function ReminderForm({
               value={dueDate}
               mode={pickerMode}
               display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onChange={handlePickerChange}
+              onValueChange={handleValueChange}
+              onDismiss={handleDismiss}
             />
             {Platform.OS === 'ios' ? (
               <Pressable

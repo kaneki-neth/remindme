@@ -1,4 +1,5 @@
 import { REMINDER_STATUSES } from '../../src/domain/reminders/constants';
+import * as notificationScheduler from '../../src/features/notifications/scheduler';
 import {
   archiveReminder,
   createReminder,
@@ -15,37 +16,62 @@ jest.mock('expo-crypto', () => ({
 
 describe('reminder use cases', () => {
   const fakeDb = {};
+  const mockAdapter = {
+    getPermissionStatus: jest.fn(),
+    scheduleOneTime: jest.fn(),
+    cancel: jest.fn(),
+  };
+
+  let syncSpy;
+  let cancelSpy;
+
+  beforeEach(() => {
+    syncSpy = jest
+      .spyOn(notificationScheduler, 'syncOneTimeScheduleForReminder')
+      .mockResolvedValue(null);
+    cancelSpy = jest
+      .spyOn(notificationScheduler, 'cancelSchedulesForReminder')
+      .mockResolvedValue();
+  });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  test('createReminder validates input, generates UUID, and inserts active reminder', async () => {
+  test('createReminder validates input, inserts active reminder, and syncs notification schedule', async () => {
     const insertSpy = jest
       .spyOn(reminderRepository, 'insertReminder')
       .mockImplementation(async (_db, reminder) => reminder);
 
-    const created = await createReminder(fakeDb, {
-      title: '  Renew passport  ',
-      priority: 'high',
-      timezoneId: 'Asia/Manila',
-    });
+    const created = await createReminder(
+      fakeDb,
+      {
+        title: '  Renew passport  ',
+        priority: 'high',
+        timezoneId: 'Asia/Manila',
+      },
+      { adapter: mockAdapter }
+    );
 
     expect(insertSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenCalledWith(fakeDb, created, mockAdapter);
     expect(created.id).toBe('11111111-1111-4111-8111-111111111111');
     expect(created.title).toBe('Renew passport');
     expect(created.status).toBe(REMINDER_STATUSES.ACTIVE);
     expect(created.priority).toBe('high');
   });
 
-  test('createReminder throws ValidationError for invalid input', async () => {
+  test('createReminder throws ValidationError for invalid input without scheduling', async () => {
     const insertSpy = jest.spyOn(reminderRepository, 'insertReminder');
 
-    await expect(createReminder(fakeDb, { title: '' })).rejects.toThrow(ValidationError);
+    await expect(
+      createReminder(fakeDb, { title: '' }, { adapter: mockAdapter })
+    ).rejects.toThrow(ValidationError);
     expect(insertSpy).not.toHaveBeenCalled();
+    expect(syncSpy).not.toHaveBeenCalled();
   });
 
-  test('updateReminder checks existence and updates validated fields', async () => {
+  test('updateReminder validates fields and reschedules notification', async () => {
     jest.spyOn(reminderRepository, 'getReminderById').mockResolvedValue({
       id: 'rem-1',
       title: 'Old title',
@@ -54,29 +80,50 @@ describe('reminder use cases', () => {
       .spyOn(reminderRepository, 'updateReminderRecord')
       .mockImplementation(async (_db, id, fields) => ({ id, ...fields }));
 
-    const updated = await updateReminder(fakeDb, 'rem-1', {
-      title: 'New title',
-      priority: 'urgent',
-      timezoneId: 'UTC',
-    });
+    const updated = await updateReminder(
+      fakeDb,
+      'rem-1',
+      {
+        title: 'New title',
+        priority: 'urgent',
+        timezoneId: 'UTC',
+      },
+      { adapter: mockAdapter }
+    );
 
     expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenCalledWith(fakeDb, updated, mockAdapter);
     expect(updated.title).toBe('New title');
     expect(updated.priority).toBe('urgent');
   });
 
-  test('archiveReminder, unarchiveReminder, and deleteReminder delegate to repository', async () => {
+  test('archiveReminder cancels schedules, unarchiveReminder resyncs, and deleteReminder cancels before soft-delete', async () => {
     jest
       .spyOn(reminderRepository, 'updateReminderStatus')
       .mockImplementation(async (_db, id, status) => ({ id, status }));
     jest.spyOn(reminderRepository, 'softDeleteReminder').mockResolvedValue(true);
 
-    const archived = await archiveReminder(fakeDb, 'rem-1');
+    const archived = await archiveReminder(fakeDb, 'rem-1', { adapter: mockAdapter });
     expect(archived.status).toBe(REMINDER_STATUSES.ARCHIVED);
+    expect(cancelSpy).toHaveBeenCalledWith(
+      fakeDb,
+      'rem-1',
+      mockAdapter,
+      'Reminder archived.'
+    );
 
-    const restored = await unarchiveReminder(fakeDb, 'rem-1');
+    const restored = await unarchiveReminder(fakeDb, 'rem-1', { adapter: mockAdapter });
     expect(restored.status).toBe(REMINDER_STATUSES.ACTIVE);
+    expect(syncSpy).toHaveBeenCalledWith(fakeDb, restored, mockAdapter);
 
-    await expect(deleteReminder(fakeDb, 'rem-1')).resolves.toBe(true);
+    await expect(
+      deleteReminder(fakeDb, 'rem-1', { adapter: mockAdapter })
+    ).resolves.toBe(true);
+    expect(cancelSpy).toHaveBeenCalledWith(
+      fakeDb,
+      'rem-1',
+      mockAdapter,
+      'Reminder deleted.'
+    );
   });
 });

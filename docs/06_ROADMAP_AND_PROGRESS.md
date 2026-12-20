@@ -67,7 +67,7 @@ Acceptance:
 - Input validation works.
 - Data is stored in SQLite, not only in app state.
 
-Status: `IN PROGRESS`
+Status: `DONE`
 
 ### Phase 3 – Basic local notifications
 **Goal:** Prove that a one-time reminder can notify the user.
@@ -84,7 +84,7 @@ Acceptance:
 - Editing or deleting cancels obsolete notifications.
 - Permission denial is handled clearly.
 
-Status: `NOT STARTED`
+Status: `IN PROGRESS`
 
 ### Phase 4 – Notification actions and snooze
 **Goal:** Implement reminder interaction from the app and notification.
@@ -206,8 +206,8 @@ Update this table only after work has been reviewed.
 |---|---|---|---|
 | 0 – Planning | DONE | Approved | Routes in `mobile/src/app/`; Expo SDK 58 JS-only |
 | 1 – Foundation | DONE | Approved | Expo Router (`src/app/`), theme, `expo-sqlite` + migrations, 9 Jest tests passing |
-| 2 – Reminder CRUD | IN PROGRESS | Pending | Plan approved; 7 seeded default categories + datetimepicker |
-| 3 – Basic notifications | NOT STARTED | Pending | |
+| 2 – Reminder CRUD | DONE | Approved | Migration 002, 7 default categories, CRUD screens + datetimepicker, 21 Jest tests passing (`fd19c4a`) |
+| 3 – Basic notifications | IN PROGRESS | Pending | Plan approved; one-time local notifications + private default |
 | 4 – Actions and snooze | NOT STARTED | Pending | |
 | 5 – Recurrence | NOT STARTED | Pending | |
 | 6 – Tasks and dashboard | NOT STARTED | Pending | |

@@ -15,20 +15,33 @@ import {
   REMINDER_STATUSES,
   STATUS_LABELS,
 } from '../../../domain/reminders/constants';
+import { syncOneTimeScheduleForReminder } from '../../../features/notifications/scheduler';
 import {
   archiveReminder,
   deleteReminder,
   unarchiveReminder,
 } from '../../../features/reminders/useCases';
 import { getReminderById } from '../../../repositories/reminderRepository';
+import {
+  getPrimaryOneTimeSchedule,
+  SCHEDULING_STATUSES,
+} from '../../../repositories/scheduleRepository';
 import { colors, radii, spacing, typography } from '../../../theme';
 import { formatDueDateTime } from '../../../utils/datetime';
+
+const SCHEDULE_STATUS_LABELS = {
+  [SCHEDULING_STATUSES.SCHEDULED]: 'Scheduled',
+  [SCHEDULING_STATUSES.FAILED]: 'Needs attention',
+  [SCHEDULING_STATUSES.CANCELLED]: 'Cancelled',
+  [SCHEDULING_STATUSES.UNSCHEDULED]: 'Not scheduled',
+};
 
 export default function ReminderDetailScreen() {
   const { id } = useLocalSearchParams();
   const reminderId = Array.isArray(id) ? id[0] : id;
 
   const [reminder, setReminder] = useState(null);
+  const [schedule, setSchedule] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -43,8 +56,12 @@ export default function ReminderDetailScreen() {
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const record = await getReminderById(db, reminderId);
+      const [record, primarySchedule] = await Promise.all([
+        getReminderById(db, reminderId),
+        getPrimaryOneTimeSchedule(db, reminderId),
+      ]);
       setReminder(record);
+      setSchedule(primarySchedule);
       if (!record) {
         setError('Reminder not found.');
       }
@@ -61,6 +78,20 @@ export default function ReminderDetailScreen() {
     }, [loadReminder])
   );
 
+  const handleRetrySchedule = async () => {
+    if (!reminder) {
+      return;
+    }
+    setError(null);
+    try {
+      const db = getDatabase();
+      const nextSchedule = await syncOneTimeScheduleForReminder(db, reminder);
+      setSchedule(nextSchedule);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reschedule notification.');
+    }
+  };
+
   const handleToggleArchive = async () => {
     if (!reminder) {
       return;
@@ -72,7 +103,9 @@ export default function ReminderDetailScreen() {
         reminder.status === REMINDER_STATUSES.ARCHIVED
           ? await unarchiveReminder(db, reminder.id)
           : await archiveReminder(db, reminder.id);
+      const nextSchedule = await getPrimaryOneTimeSchedule(db, reminder.id);
       setReminder(updated);
+      setSchedule(nextSchedule);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update status.');
     }
@@ -85,7 +118,7 @@ export default function ReminderDetailScreen() {
 
     Alert.alert(
       'Delete reminder?',
-      'This will remove the reminder from your local list.',
+      'This will remove the reminder and cancel any scheduled local notification.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -124,6 +157,9 @@ export default function ReminderDetailScreen() {
   }
 
   const isArchived = reminder.status === REMINDER_STATUSES.ARCHIVED;
+  const scheduleStatusLabel = schedule
+    ? SCHEDULE_STATUS_LABELS[schedule.schedulingStatus] ?? schedule.schedulingStatus
+    : 'Not scheduled';
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -168,6 +204,22 @@ export default function ReminderDetailScreen() {
           <Text style={styles.metaLabel}>Timezone</Text>
           <Text style={styles.metaValue}>{reminder.timezoneId}</Text>
         </View>
+
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>Notification</Text>
+          <Text style={styles.metaValue}>{scheduleStatusLabel}</Text>
+        </View>
+
+        {schedule?.lastError ? (
+          <View style={styles.scheduleNotice}>
+            <Text style={styles.scheduleNoticeText}>{schedule.lastError}</Text>
+            {schedule.schedulingStatus === SCHEDULING_STATUSES.FAILED ? (
+              <Pressable style={styles.retryChip} onPress={handleRetrySchedule}>
+                <Text style={styles.retryChipText}>Retry Scheduling</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.actions}>
@@ -246,6 +298,29 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     flexShrink: 1,
     textAlign: 'right',
+  },
+  scheduleNotice: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: radii.sm,
+    padding: spacing.sm + 4,
+    marginTop: spacing.xs,
+    gap: spacing.sm,
+  },
+  scheduleNoticeText: {
+    fontSize: 13,
+    color: '#92400E',
+  },
+  retryChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.sm,
+  },
+  retryChipText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   actions: {
     gap: spacing.sm,
