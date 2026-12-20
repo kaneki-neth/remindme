@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { initializeDatabase } from '../database/client';
-import { configureForegroundHandler } from '../services/notifications/expoNotificationAdapter';
+import { getDatabase, initializeDatabase } from '../database/client';
+import { handleNotificationResponse } from '../features/notifications/actions';
+import {
+  configureForegroundHandler,
+  expoNotificationAdapter,
+} from '../services/notifications/expoNotificationAdapter';
 import { colors, radii, spacing, typography } from '../theme';
 
 export default function RootLayout() {
@@ -30,6 +34,37 @@ export default function RootLayout() {
   useEffect(() => {
     startDatabase();
   }, [startDatabase]);
+
+  useEffect(() => {
+    if (status !== 'ready') {
+      return undefined;
+    }
+
+    const processResponse = async (response) => {
+      if (!response) {
+        return;
+      }
+      try {
+        const result = await handleNotificationResponse(getDatabase(), response);
+        expoNotificationAdapter.clearLastNotificationResponse();
+        if (result.handled && result.reminderId) {
+          router.push(`/reminders/${result.reminderId}`);
+        }
+      } catch {
+        // Avoid crashing root layout if a stale notification references a deleted reminder.
+      }
+    };
+
+    const initialResponse = expoNotificationAdapter.getLastNotificationResponse();
+    if (initialResponse) {
+      processResponse(initialResponse);
+    }
+
+    const subscription = expoNotificationAdapter.addResponseListener(processResponse);
+    return () => {
+      subscription.remove();
+    };
+  }, [status]);
 
   if (status === 'loading') {
     return (

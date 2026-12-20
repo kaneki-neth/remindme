@@ -9,6 +9,7 @@ import {
 } from '../../repositories/reminderRepository';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { generateUuid } from '../../utils/uuid';
+import { cancelActiveSnoozesForReminder } from '../notifications/actions';
 import {
   cancelSchedulesForReminder,
   syncOneTimeScheduleForReminder,
@@ -79,6 +80,7 @@ export async function archiveReminder(db, id, { adapter = expoNotificationAdapte
   }
 
   await cancelSchedulesForReminder(db, id, adapter, 'Reminder archived.');
+  await cancelActiveSnoozesForReminder(db, id, adapter, 'Reminder archived.');
   return updated;
 }
 
@@ -95,6 +97,7 @@ export async function unarchiveReminder(db, id, { adapter = expoNotificationAdap
 
 export async function deleteReminder(db, id, { adapter = expoNotificationAdapter } = {}) {
   await cancelSchedulesForReminder(db, id, adapter, 'Reminder deleted.');
+  await cancelActiveSnoozesForReminder(db, id, adapter, 'Reminder deleted.');
 
   const deletedAtUtc = new Date().toISOString();
   const deleted = await softDeleteReminder(db, id, deletedAtUtc);

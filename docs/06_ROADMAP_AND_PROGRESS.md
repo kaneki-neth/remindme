@@ -84,7 +84,7 @@ Acceptance:
 - Editing or deleting cancels obsolete notifications.
 - Permission denial is handled clearly.
 
-Status: `IN PROGRESS`
+Status: `DONE`
 
 ### Phase 4 – Notification actions and snooze
 **Goal:** Implement reminder interaction from the app and notification.
@@ -102,7 +102,7 @@ Acceptance:
 - Snooze creates one valid later notification.
 - Duplicate actions are handled safely.
 
-Status: `NOT STARTED`
+Status: `IN PROGRESS`
 
 ### Phase 5 – Recurrence and repeating behavior
 **Goal:** Support the finalized recurrence and repeat-until requirements.
@@ -207,8 +207,8 @@ Update this table only after work has been reviewed.
 | 0 – Planning | DONE | Approved | Routes in `mobile/src/app/`; Expo SDK 58 JS-only |
 | 1 – Foundation | DONE | Approved | Expo Router (`src/app/`), theme, `expo-sqlite` + migrations, 9 Jest tests passing |
 | 2 – Reminder CRUD | DONE | Approved | Migration 002, 7 default categories, CRUD screens + datetimepicker, 21 Jest tests passing (`fd19c4a`) |
-| 3 – Basic notifications | IN PROGRESS | Pending | Plan approved; one-time local notifications + private default |
-| 4 – Actions and snooze | NOT STARTED | Pending | |
+| 3 – Basic notifications | DONE | Approved | Migration 003, `expo-notifications` adapter, privacy-safe default, 30 Jest tests passing (`1f17299`) |
+| 4 – Actions and snooze | IN PROGRESS | Pending | Plan approved; Tomorrow snooze = 9:00 AM local |
 | 5 – Recurrence | NOT STARTED | Pending | |
 | 6 – Tasks and dashboard | NOT STARTED | Pending | |
 | 7 – Reliability | NOT STARTED | Pending | |

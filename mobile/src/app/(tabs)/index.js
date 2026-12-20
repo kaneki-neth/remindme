@@ -16,6 +16,7 @@ import { colors, radii, spacing, typography } from '../../theme';
 
 const FILTERS = [
   { key: REMINDER_STATUSES.ACTIVE, label: 'Active' },
+  { key: REMINDER_STATUSES.COMPLETED, label: 'Completed' },
   { key: REMINDER_STATUSES.ARCHIVED, label: 'Archived' },
 ];
 
@@ -106,12 +107,16 @@ export default function RemindersScreen() {
               <Text style={styles.emptyTitle}>
                 {filterStatus === REMINDER_STATUSES.ACTIVE
                   ? 'No active reminders'
-                  : 'No archived reminders'}
+                  : filterStatus === REMINDER_STATUSES.COMPLETED
+                    ? 'No completed reminders'
+                    : 'No archived reminders'}
               </Text>
               <Text style={styles.emptyBody}>
                 {filterStatus === REMINDER_STATUSES.ACTIVE
                   ? 'Create a reminder to store it locally on this device. Works completely offline.'
-                  : 'Archived reminders will appear here when you archive them from their detail screen.'}
+                  : filterStatus === REMINDER_STATUSES.COMPLETED
+                    ? 'Completed reminders will appear here after you mark them complete.'
+                    : 'Archived reminders will appear here when you archive them from their detail screen.'}
               </Text>
               {filterStatus === REMINDER_STATUSES.ACTIVE ? (
                 <Pressable

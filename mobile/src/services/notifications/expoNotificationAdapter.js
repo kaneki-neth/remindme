@@ -2,6 +2,14 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 export const ANDROID_REMINDERS_CHANNEL_ID = 'reminders_default';
+export const REMINDER_CATEGORY_ID = 'REMINDER_ACTIONS';
+
+export const NOTIFICATION_ACTION_IDS = {
+  ACKNOWLEDGE: 'ACKNOWLEDGE',
+  SNOOZE_15M: 'SNOOZE_15M',
+  COMPLETE: 'COMPLETE',
+  DEFAULT: Notifications.DEFAULT_ACTION_IDENTIFIER,
+};
 
 let configured = false;
 
@@ -15,8 +23,8 @@ function normalizePermission(response) {
 }
 
 /**
- * Configures foreground notification presentation and ensures the default
- * Android notification channel exists. Safe to call multiple times.
+ * Configures foreground notification presentation, interactive action categories,
+ * and the default Android notification channel. Safe to call multiple times.
  */
 export async function configureForegroundHandler() {
   if (!configured) {
@@ -39,6 +47,24 @@ export async function configureForegroundHandler() {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
     });
   }
+
+  await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY_ID, [
+    {
+      identifier: NOTIFICATION_ACTION_IDS.ACKNOWLEDGE,
+      buttonTitle: 'Acknowledge',
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: NOTIFICATION_ACTION_IDS.SNOOZE_15M,
+      buttonTitle: 'Snooze 15m',
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: NOTIFICATION_ACTION_IDS.COMPLETE,
+      buttonTitle: 'Complete',
+      options: { opensAppToForeground: true },
+    },
+  ]);
 }
 
 export async function getPermissionStatus() {
@@ -70,6 +96,7 @@ export async function scheduleOneTime({ triggerDate, title, body, data }) {
       body,
       data,
       sound: true,
+      categoryIdentifier: REMINDER_CATEGORY_ID,
     },
     trigger,
   });
@@ -88,6 +115,18 @@ export async function listPending() {
   return Notifications.getAllScheduledNotificationsAsync();
 }
 
+export function addResponseListener(listener) {
+  return Notifications.addNotificationResponseReceivedListener(listener);
+}
+
+export function getLastNotificationResponse() {
+  return Notifications.getLastNotificationResponse();
+}
+
+export function clearLastNotificationResponse() {
+  Notifications.clearLastNotificationResponse();
+}
+
 export const expoNotificationAdapter = {
   configureForegroundHandler,
   getPermissionStatus,
@@ -95,4 +134,7 @@ export const expoNotificationAdapter = {
   scheduleOneTime,
   cancel,
   listPending,
+  addResponseListener,
+  getLastNotificationResponse,
+  clearLastNotificationResponse,
 };

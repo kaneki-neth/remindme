@@ -2,30 +2,44 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { getDatabase } from '../../../database/client';
+import { SNOOZE_PRESET_OPTIONS } from '../../../domain/notifications/snooze';
 import {
   PRIORITY_LABELS,
   REMINDER_STATUSES,
   STATUS_LABELS,
 } from '../../../domain/reminders/constants';
+import {
+  OCCURRENCE_STATUSES,
+  OCCURRENCE_STATUS_LABELS,
+} from '../../../domain/reminders/occurrenceState';
+import {
+  acknowledgeReminder,
+  completeReminder,
+  snoozeReminder,
+} from '../../../features/notifications/actions';
 import { syncOneTimeScheduleForReminder } from '../../../features/notifications/scheduler';
 import {
   archiveReminder,
   deleteReminder,
   unarchiveReminder,
 } from '../../../features/reminders/useCases';
+import { getLatestOccurrenceForReminder } from '../../../repositories/occurrenceRepository';
 import { getReminderById } from '../../../repositories/reminderRepository';
 import {
   getPrimaryOneTimeSchedule,
   SCHEDULING_STATUSES,
 } from '../../../repositories/scheduleRepository';
+import { getLatestActiveSnooze } from '../../../repositories/snoozeRepository';
 import { colors, radii, spacing, typography } from '../../../theme';
 import { formatDueDateTime } from '../../../utils/datetime';
 
@@ -42,6 +56,12 @@ export default function ReminderDetailScreen() {
 
   const [reminder, setReminder] = useState(null);
   const [schedule, setSchedule] = useState(null);
+  const [occurrence, setOccurrence] = useState(null);
+  const [activeSnooze, setActiveSnooze] = useState(null);
+  const [showSnoozeOptions, setShowSnoozeOptions] = useState(false);
+  const [customSnoozeDate, setCustomSnoozeDate] = useState(null);
+  const [customPickerMode, setCustomPickerMode] = useState(null);
+  const [actionMessage, setActionMessage] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -56,12 +76,16 @@ export default function ReminderDetailScreen() {
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const [record, primarySchedule] = await Promise.all([
+      const [record, primarySchedule, latestOccurrence, snooze] = await Promise.all([
         getReminderById(db, reminderId),
         getPrimaryOneTimeSchedule(db, reminderId),
+        getLatestOccurrenceForReminder(db, reminderId),
+        getLatestActiveSnooze(db, reminderId),
       ]);
       setReminder(record);
       setSchedule(primarySchedule);
+      setOccurrence(latestOccurrence);
+      setActiveSnooze(snooze);
       if (!record) {
         setError('Reminder not found.');
       }
@@ -77,6 +101,124 @@ export default function ReminderDetailScreen() {
       loadReminder();
     }, [loadReminder])
   );
+
+  const handleAcknowledge = async () => {
+    if (!reminder) {
+      return;
+    }
+    setError(null);
+    setActionMessage(null);
+    try {
+      const db = getDatabase();
+      const result = await acknowledgeReminder(db, reminder.id);
+      setOccurrence(result.occurrence);
+      setActionMessage(
+        result.changed
+          ? 'Acknowledged. This reminder remains active until completed.'
+          : 'Already acknowledged.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to acknowledge reminder.');
+    }
+  };
+
+  const handleComplete = async () => {
+    if (!reminder) {
+      return;
+    }
+    setError(null);
+    setActionMessage(null);
+    try {
+      const db = getDatabase();
+      const result = await completeReminder(db, reminder.id);
+      const [nextSchedule, nextSnooze] = await Promise.all([
+        getPrimaryOneTimeSchedule(db, reminder.id),
+        getLatestActiveSnooze(db, reminder.id),
+      ]);
+      setReminder(result.reminder);
+      setOccurrence(result.occurrence);
+      setSchedule(nextSchedule);
+      setActiveSnooze(nextSnooze);
+      setShowSnoozeOptions(false);
+      setActionMessage('Marked completed and cancelled pending notifications.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete reminder.');
+    }
+  };
+
+  const handleSnoozePreset = async (preset) => {
+    if (!reminder) {
+      return;
+    }
+    setError(null);
+    setActionMessage(null);
+    try {
+      const db = getDatabase();
+      const result = await snoozeReminder(db, reminder.id, { preset });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setActiveSnooze(result.snooze);
+      setShowSnoozeOptions(false);
+      setActionMessage(
+        `Snoozed until ${formatDueDateTime(result.snooze.snoozedUntilUtc)}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to snooze reminder.');
+    }
+  };
+
+  const openCustomSnoozePicker = () => {
+    const defaultTarget = new Date(Date.now() + 30 * 60 * 1000);
+    setCustomSnoozeDate(defaultTarget);
+    setCustomPickerMode(Platform.OS === 'ios' ? 'datetime' : 'date');
+  };
+
+  const handleCustomPickerValueChange = async (_event, selectedDate) => {
+    if (!selectedDate) {
+      setCustomPickerMode(null);
+      return;
+    }
+
+    if (Platform.OS === 'android') {
+      if (customPickerMode === 'date') {
+        setCustomSnoozeDate(selectedDate);
+        setCustomPickerMode('time');
+        return;
+      }
+      setCustomPickerMode(null);
+      setCustomSnoozeDate(selectedDate);
+      await applyCustomSnooze(selectedDate);
+      return;
+    }
+
+    setCustomSnoozeDate(selectedDate);
+  };
+
+  const applyCustomSnooze = async (dateToUse) => {
+    if (!reminder || !dateToUse) {
+      return;
+    }
+    setError(null);
+    setActionMessage(null);
+    try {
+      const db = getDatabase();
+      const result = await snoozeReminder(db, reminder.id, { customDate: dateToUse });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setActiveSnooze(result.snooze);
+      setShowSnoozeOptions(false);
+      setCustomPickerMode(null);
+      setActionMessage(
+        `Snoozed until ${formatDueDateTime(result.snooze.snoozedUntilUtc)}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to snooze reminder.');
+    }
+  };
 
   const handleRetrySchedule = async () => {
     if (!reminder) {
@@ -103,9 +245,13 @@ export default function ReminderDetailScreen() {
         reminder.status === REMINDER_STATUSES.ARCHIVED
           ? await unarchiveReminder(db, reminder.id)
           : await archiveReminder(db, reminder.id);
-      const nextSchedule = await getPrimaryOneTimeSchedule(db, reminder.id);
+      const [nextSchedule, nextSnooze] = await Promise.all([
+        getPrimaryOneTimeSchedule(db, reminder.id),
+        getLatestActiveSnooze(db, reminder.id),
+      ]);
       setReminder(updated);
       setSchedule(nextSchedule);
+      setActiveSnooze(nextSnooze);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update status.');
     }
@@ -118,7 +264,7 @@ export default function ReminderDetailScreen() {
 
     Alert.alert(
       'Delete reminder?',
-      'This will remove the reminder and cancel any scheduled local notification.',
+      'This will remove the reminder and cancel any scheduled or snoozed local notifications.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -156,14 +302,24 @@ export default function ReminderDetailScreen() {
     );
   }
 
+  const isActive = reminder.status === REMINDER_STATUSES.ACTIVE;
   const isArchived = reminder.status === REMINDER_STATUSES.ARCHIVED;
+  const isAcknowledged = occurrence?.status === OCCURRENCE_STATUSES.ACKNOWLEDGED;
   const scheduleStatusLabel = schedule
     ? SCHEDULE_STATUS_LABELS[schedule.schedulingStatus] ?? schedule.schedulingStatus
     : 'Not scheduled';
+  const occurrenceStatusLabel = occurrence
+    ? OCCURRENCE_STATUS_LABELS[occurrence.status] ?? occurrence.status
+    : 'Pending';
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {actionMessage ? (
+        <View style={styles.infoBanner}>
+          <Text style={styles.infoBannerText}>{actionMessage}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.card}>
         <Text style={styles.title}>{reminder.title}</Text>
@@ -177,11 +333,34 @@ export default function ReminderDetailScreen() {
         <View style={styles.divider} />
 
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Status</Text>
+          <Text style={styles.metaLabel}>Reminder status</Text>
           <Text style={styles.metaValue}>
             {STATUS_LABELS[reminder.status] ?? reminder.status}
           </Text>
         </View>
+
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>Occurrence state</Text>
+          <Text style={styles.metaValue}>{occurrenceStatusLabel}</Text>
+        </View>
+
+        {occurrence?.acknowledgedAtUtc ? (
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>Acknowledged at</Text>
+            <Text style={styles.metaValue}>
+              {formatDueDateTime(occurrence.acknowledgedAtUtc)}
+            </Text>
+          </View>
+        ) : null}
+
+        {occurrence?.completedAtUtc ? (
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>Completed at</Text>
+            <Text style={styles.metaValue}>
+              {formatDueDateTime(occurrence.completedAtUtc)}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>Priority</Text>
@@ -210,6 +389,14 @@ export default function ReminderDetailScreen() {
           <Text style={styles.metaValue}>{scheduleStatusLabel}</Text>
         </View>
 
+        {activeSnooze ? (
+          <View style={styles.snoozeBanner}>
+            <Text style={styles.snoozeBannerText}>
+              Snoozed until {formatDueDateTime(activeSnooze.snoozedUntilUtc)}
+            </Text>
+          </View>
+        ) : null}
+
         {schedule?.lastError ? (
           <View style={styles.scheduleNotice}>
             <Text style={styles.scheduleNoticeText}>{schedule.lastError}</Text>
@@ -221,6 +408,86 @@ export default function ReminderDetailScreen() {
           </View>
         ) : null}
       </View>
+
+      {isActive ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Reminder Actions</Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              style={[
+                styles.ackButton,
+                isAcknowledged && styles.ackButtonDone,
+              ]}
+              onPress={handleAcknowledge}
+              disabled={isAcknowledged}
+            >
+              <Text
+                style={[
+                  styles.ackButtonText,
+                  isAcknowledged && styles.ackButtonDoneText,
+                ]}
+              >
+                {isAcknowledged ? 'Acknowledged' : 'Acknowledge'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.snoozeButton}
+              onPress={() => setShowSnoozeOptions((prev) => !prev)}
+            >
+              <Text style={styles.snoozeButtonText}>Snooze</Text>
+            </Pressable>
+
+            <Pressable style={styles.completeButton} onPress={handleComplete}>
+              <Text style={styles.completeButtonText}>Complete</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.mutedText}>
+            Acknowledge records that you saw this reminder without marking it complete.
+          </Text>
+
+          {showSnoozeOptions ? (
+            <View style={styles.snoozePanel}>
+              <Text style={styles.metaLabel}>Snooze until</Text>
+              <View style={styles.chipRow}>
+                {SNOOZE_PRESET_OPTIONS.map((option) => (
+                  <Pressable
+                    key={option.key}
+                    style={styles.chip}
+                    onPress={() => handleSnoozePreset(option.key)}
+                  >
+                    <Text style={styles.chipText}>{option.label}</Text>
+                  </Pressable>
+                ))}
+                <Pressable style={styles.chip} onPress={openCustomSnoozePicker}>
+                  <Text style={styles.chipText}>Custom…</Text>
+                </Pressable>
+              </View>
+
+              {customPickerMode && customSnoozeDate ? (
+                <View style={styles.pickerContainer}>
+                  <DateTimePicker
+                    value={customSnoozeDate}
+                    mode={customPickerMode}
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    onValueChange={handleCustomPickerValueChange}
+                    onDismiss={() => setCustomPickerMode(null)}
+                  />
+                  {Platform.OS === 'ios' ? (
+                    <Pressable
+                      style={styles.retryChip}
+                      onPress={() => applyCustomSnooze(customSnoozeDate)}
+                    >
+                      <Text style={styles.retryChipText}>Confirm Snooze</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.actions}>
         <Pressable
@@ -251,7 +518,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing.lg,
-    gap: spacing.lg,
+    gap: spacing.md,
   },
   centered: {
     flex: 1,
@@ -260,6 +527,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: spacing.lg,
   },
+  infoBanner: {
+    backgroundColor: colors.successSoft,
+    borderRadius: radii.sm,
+    padding: spacing.sm + 4,
+  },
+  infoBannerText: {
+    fontSize: 13,
+    color: colors.success,
+    fontWeight: '500',
+  },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -267,6 +544,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     padding: spacing.lg,
     gap: spacing.sm,
+  },
+  sectionTitle: {
+    ...typography.heading,
   },
   title: {
     ...typography.title,
@@ -299,6 +579,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
+  snoozeBanner: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: radii.sm,
+    padding: spacing.sm + 2,
+    marginTop: spacing.xs,
+  },
+  snoozeBannerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.primary,
+  },
   scheduleNotice: {
     backgroundColor: '#FEF3C7',
     borderRadius: radii.sm,
@@ -321,6 +612,79 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '600',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  ackButton: {
+    flex: 1,
+    backgroundColor: colors.primarySoft,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+  },
+  ackButtonDone: {
+    backgroundColor: colors.surfaceMuted,
+  },
+  ackButtonText: {
+    color: colors.primary,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  ackButtonDoneText: {
+    color: colors.textMuted,
+  },
+  snoozeButton: {
+    flex: 1,
+    backgroundColor: colors.surfaceMuted,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+  },
+  snoozeButtonText: {
+    color: colors.textPrimary,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  completeButton: {
+    flex: 1,
+    backgroundColor: colors.success,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+  },
+  completeButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  snoozePanel: {
+    marginTop: spacing.xs,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: spacing.sm,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  chip: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 3,
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  pickerContainer: {
+    gap: spacing.sm,
+    alignItems: 'flex-start',
   },
   actions: {
     gap: spacing.sm,

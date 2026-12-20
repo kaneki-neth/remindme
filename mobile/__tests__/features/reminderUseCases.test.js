@@ -1,4 +1,5 @@
 import { REMINDER_STATUSES } from '../../src/domain/reminders/constants';
+import * as notificationActions from '../../src/features/notifications/actions';
 import * as notificationScheduler from '../../src/features/notifications/scheduler';
 import {
   archiveReminder,
@@ -24,6 +25,7 @@ describe('reminder use cases', () => {
 
   let syncSpy;
   let cancelSpy;
+  let cancelSnoozeSpy;
 
   beforeEach(() => {
     syncSpy = jest
@@ -31,6 +33,9 @@ describe('reminder use cases', () => {
       .mockResolvedValue(null);
     cancelSpy = jest
       .spyOn(notificationScheduler, 'cancelSchedulesForReminder')
+      .mockResolvedValue();
+    cancelSnoozeSpy = jest
+      .spyOn(notificationActions, 'cancelActiveSnoozesForReminder')
       .mockResolvedValue();
   });
 
@@ -111,6 +116,12 @@ describe('reminder use cases', () => {
       mockAdapter,
       'Reminder archived.'
     );
+    expect(cancelSnoozeSpy).toHaveBeenCalledWith(
+      fakeDb,
+      'rem-1',
+      mockAdapter,
+      'Reminder archived.'
+    );
 
     const restored = await unarchiveReminder(fakeDb, 'rem-1', { adapter: mockAdapter });
     expect(restored.status).toBe(REMINDER_STATUSES.ACTIVE);
@@ -120,6 +131,12 @@ describe('reminder use cases', () => {
       deleteReminder(fakeDb, 'rem-1', { adapter: mockAdapter })
     ).resolves.toBe(true);
     expect(cancelSpy).toHaveBeenCalledWith(
+      fakeDb,
+      'rem-1',
+      mockAdapter,
+      'Reminder deleted.'
+    );
+    expect(cancelSnoozeSpy).toHaveBeenCalledWith(
       fakeDb,
       'rem-1',
       mockAdapter,
