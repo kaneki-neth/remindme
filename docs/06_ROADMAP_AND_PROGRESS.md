@@ -67,7 +67,7 @@ Acceptance:
 - Input validation works.
 - Data is stored in SQLite, not only in app state.
 
-Status: `PLANNED`
+Status: `IN PROGRESS`
 
 ### Phase 3 – Basic local notifications
 **Goal:** Prove that a one-time reminder can notify the user.
@@ -206,7 +206,7 @@ Update this table only after work has been reviewed.
 |---|---|---|---|
 | 0 – Planning | DONE | Approved | Routes in `mobile/src/app/`; Expo SDK 58 JS-only |
 | 1 – Foundation | DONE | Approved | Expo Router (`src/app/`), theme, `expo-sqlite` + migrations, 9 Jest tests passing |
-| 2 – Reminder CRUD | PLANNED | Pending | Implementation plan submitted for approval |
+| 2 – Reminder CRUD | IN PROGRESS | Pending | Plan approved; 7 seeded default categories + datetimepicker |
 | 3 – Basic notifications | NOT STARTED | Pending | |
 | 4 – Actions and snooze | NOT STARTED | Pending | |
 | 5 – Recurrence | NOT STARTED | Pending | |

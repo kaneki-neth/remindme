@@ -59,8 +59,17 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.textPrimary,
+          headerShadowVisible: false,
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="reminders/new" options={{ title: 'New Reminder' }} />
+        <Stack.Screen name="reminders/[id]/index" options={{ title: 'Reminder Details' }} />
+        <Stack.Screen name="reminders/[id]/edit" options={{ title: 'Edit Reminder' }} />
       </Stack>
     </SafeAreaProvider>
   );
