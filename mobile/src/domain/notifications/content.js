@@ -12,10 +12,10 @@ export const NOTIFICATION_PRESENTATION_STYLES = {
 
 export const NOTIFICATION_PRESENTATION_OPTIONS = [
   {
-    value: NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
-    label: 'Private (Default)',
-    shortLabel: 'Private',
-    description: 'Shows "RemindMe · You have a reminder." Hides sensitive details on the lock screen.',
+    value: NOTIFICATION_PRESENTATION_STYLES.DETAILED,
+    label: 'Detailed (Default)',
+    shortLabel: 'Detailed',
+    description: 'Shows reminder title, category, due time, and notes on the notification banner.',
   },
   {
     value: NOTIFICATION_PRESENTATION_STYLES.COMPACT,
@@ -24,10 +24,10 @@ export const NOTIFICATION_PRESENTATION_OPTIONS = [
     description: 'Shows the reminder title only, hiding notes, category, and due time.',
   },
   {
-    value: NOTIFICATION_PRESENTATION_STYLES.DETAILED,
-    label: 'Detailed',
-    shortLabel: 'Detailed',
-    description: 'Shows reminder title, category, due time, and notes on the notification banner.',
+    value: NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
+    label: 'Private',
+    shortLabel: 'Private',
+    description: 'Shows "RemindMe · You have a reminder." Hides sensitive details on the lock screen.',
   },
 ];
 
@@ -36,17 +36,16 @@ const VALID_STYLES = new Set(Object.values(NOTIFICATION_PRESENTATION_STYLES));
 export function normalizePresentationStyle(value) {
   return VALID_STYLES.has(value)
     ? value
-    : NOTIFICATION_PRESENTATION_STYLES.PRIVATE;
+    : NOTIFICATION_PRESENTATION_STYLES.DETAILED;
 }
 
 /**
- * Builds notification content respecting lock-screen privacy and presentation style.
- * Private mode is the default: sensitive reminder text is hidden unless
- * the user explicitly opts into Compact or Detailed previews.
+ * Builds notification content respecting the chosen presentation style.
+ * Detailed is the default; users can opt into Compact or Private lock-screen mode.
  */
 export function buildNotificationContent(
   reminder,
-  { showDetails = false, presentationStyle = null } = {}
+  { showDetails = true, presentationStyle = null } = {}
 ) {
   const data = {
     reminderId: reminder.id,

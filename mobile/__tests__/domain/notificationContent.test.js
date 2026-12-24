@@ -40,8 +40,20 @@ describe('buildNotificationContent', () => {
     dueAtUtc: '2026-12-20T09:00:00.000Z',
   };
 
-  test('hides sensitive reminder details by default (private lock-screen mode)', () => {
+  test('shows detailed reminder content by default', () => {
     const content = buildNotificationContent(reminder);
+
+    expect(content).toEqual({
+      title: 'Take blood pressure medication',
+      body: '10mg after breakfast',
+      data: { reminderId: 'rem-42' },
+    });
+  });
+
+  test('hides sensitive reminder details when private mode is selected', () => {
+    const content = buildNotificationContent(reminder, {
+      presentationStyle: NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
+    });
 
     expect(content).toEqual({
       title: DEFAULT_PRIVATE_TITLE,
@@ -100,9 +112,9 @@ describe('buildNotificationContent', () => {
     expect(content.body).toContain('Due ');
   });
 
-  test('normalizes invalid presentation styles to private default', () => {
+  test('normalizes invalid presentation styles to detailed default', () => {
     expect(normalizePresentationStyle('unknown')).toBe(
-      NOTIFICATION_PRESENTATION_STYLES.PRIVATE
+      NOTIFICATION_PRESENTATION_STYLES.DETAILED
     );
     expect(normalizePresentationStyle('compact')).toBe(
       NOTIFICATION_PRESENTATION_STYLES.COMPACT
@@ -112,8 +124,8 @@ describe('buildNotificationContent', () => {
   test('persists presentation style and showActions preferences in app_meta', async () => {
     const db = createMetaDb();
     expect(await getNotificationPresentationSettings(db)).toEqual({
-      presentationStyle: NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
-      showDetails: false,
+      presentationStyle: NOTIFICATION_PRESENTATION_STYLES.DETAILED,
+      showDetails: true,
       showActions: true,
       fullScreenAlarm: false,
     });

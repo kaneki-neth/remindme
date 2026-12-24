@@ -48,7 +48,7 @@ function createSampleReminder() {
 export default function NotificationAppearanceScreen() {
   const { colors, typography, radii, spacing } = useTheme();
   const [styleMode, setStyleMode] = useState(
-    NOTIFICATION_PRESENTATION_STYLES.PRIVATE
+    NOTIFICATION_PRESENTATION_STYLES.DETAILED
   );
   const [showActions, setShowActions] = useState(true);
   const [isLoading, setIsLoading] = useState(true);

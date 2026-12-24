@@ -73,9 +73,9 @@ const PERMISSION_LABELS = {
 export default function SettingsScreen() {
   const { colors, typography, radii, spacing, themeMode, setThemeMode } = useTheme();
   const [profile, setProfile] = useState(null);
-  const [showDetails, setShowDetails] = useState(false);
+  const [showDetails, setShowDetails] = useState(true);
   const [presentationStyle, setPresentationStyle] = useState(
-    NOTIFICATION_PRESENTATION_STYLES.PRIVATE
+    NOTIFICATION_PRESENTATION_STYLES.DETAILED
   );
   const [soundMode, setSoundMode] = useState(NOTIFICATION_SOUND_MODES.DEFAULT);
   const [showSoundPicker, setShowSoundPicker] = useState(false);
@@ -402,7 +402,7 @@ export default function SettingsScreen() {
                 label={
                   NOTIFICATION_PRESENTATION_OPTIONS.find(
                     (o) => o.value === presentationStyle
-                  )?.shortLabel ?? 'Private'
+                  )?.shortLabel ?? 'Detailed'
                 }
                 tone="secondary"
               />
@@ -422,8 +422,8 @@ export default function SettingsScreen() {
             title="Detailed notification previews"
             subtitle={
               showDetails
-                ? 'Shows reminder title and due time on lock screen'
-                : 'Private default: shows "You have a reminder." only'
+                ? 'Shows reminder title and due time on lock screen (Default)'
+                : 'Private mode: shows "You have a reminder." only'
             }
             value={showDetails}
             onValueChange={handleToggleShowDetails}

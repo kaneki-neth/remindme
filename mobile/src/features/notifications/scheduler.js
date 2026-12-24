@@ -39,7 +39,10 @@ export const VIBRATE_META_KEY = 'notification_vibrate';
 
 export async function getNotificationShowDetailsPreference(db) {
   const record = await getMeta(db, SHOW_DETAILS_META_KEY);
-  return record?.value === 'true';
+  if (record?.value === 'false') {
+    return false;
+  }
+  return true;
 }
 
 export async function setNotificationShowDetailsPreference(db, showDetails) {

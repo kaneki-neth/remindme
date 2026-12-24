@@ -186,7 +186,7 @@ describe('notification scheduler', () => {
     timezoneId: 'Asia/Manila',
   };
 
-  test('schedules one-time notification with private content by default', async () => {
+  test('schedules one-time notification with detailed content by default', async () => {
     const db = createInMemoryNotificationDb();
     const adapter = createMockAdapter();
 
@@ -196,9 +196,9 @@ describe('notification scheduler', () => {
 
     expect(adapter.scheduleOneTime).toHaveBeenCalledWith({
       triggerDate: new Date('2026-12-21T09:00:00.000Z'),
-      title: DEFAULT_PRIVATE_TITLE,
+      title: 'Doctor appointment',
       subtitle: undefined,
-      body: DEFAULT_PRIVATE_BODY,
+      body: expect.stringContaining('Bring lab results'),
       data: { reminderId: 'rem-1' },
       soundMode: 'default',
       vibrate: true,
