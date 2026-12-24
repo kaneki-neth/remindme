@@ -1,8 +1,17 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { DATABASE_NAME, getDatabase } from '../../database/client';
-import { reconcileAllSchedules } from '../../features/notifications/reconciler';
+import { collectNotificationDiagnostics } from '../../features/notifications/diagnostics';
+import { runReliabilityCheckAndReconcile } from '../../features/notifications/reliability';
 import {
   getNotificationShowDetailsPreference,
   setNotificationShowDetailsPreference,
@@ -10,6 +19,7 @@ import {
 import { getMeta, setMeta } from '../../repositories/appMetaRepository';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { colors, radii, spacing, typography } from '../../theme';
+import { formatDueDateTime } from '../../utils/datetime';
 import { generateUuid } from '../../utils/uuid';
 
 const SMOKE_TEST_KEY = 'foundation_smoke_test';
@@ -29,6 +39,7 @@ export default function SettingsScreen() {
     canAskAgain: true,
   });
   const [showDetails, setShowDetails] = useState(false);
+  const [diagnostics, setDiagnostics] = useState(null);
   const [reconcileSummary, setReconcileSummary] = useState(null);
   const [isReconciling, setIsReconciling] = useState(false);
   const [error, setError] = useState(null);
@@ -37,20 +48,21 @@ export default function SettingsScreen() {
     setError(null);
     try {
       const db = getDatabase();
-      const [versionRow, existingRecord, showDetailsPref, permStatus] =
+      const [versionRow, existingRecord, showDetailsPref, diag] =
         await Promise.all([
           db.getFirstAsync(
             'SELECT MAX(version) AS currentVersion FROM schema_migrations;'
           ),
           getMeta(db, SMOKE_TEST_KEY),
           getNotificationShowDetailsPreference(db),
-          expoNotificationAdapter.getPermissionStatus(),
+          collectNotificationDiagnostics(db),
         ]);
 
       setSchemaVersion(versionRow?.currentVersion ?? 0);
       setRecord(existingRecord);
       setShowDetails(showDetailsPref);
-      setPermission(permStatus);
+      setDiagnostics(diag);
+      setPermission(diag.permission);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load settings.');
     }
@@ -68,9 +80,11 @@ export default function SettingsScreen() {
       const nextStatus = await expoNotificationAdapter.requestPermission();
       setPermission(nextStatus);
       if (nextStatus.granted) {
-        const summary = await reconcileAllSchedules(getDatabase());
-        setReconcileSummary(summary);
+        const result = await runReliabilityCheckAndReconcile(getDatabase());
+        setReconcileSummary(result.reconcileSummary);
       }
+      const nextDiag = await collectNotificationDiagnostics(getDatabase());
+      setDiagnostics(nextDiag);
     } catch (err) {
       setError(
         err instanceof Error
@@ -84,14 +98,28 @@ export default function SettingsScreen() {
     setError(null);
     setIsReconciling(true);
     try {
-      const summary = await reconcileAllSchedules(getDatabase());
-      setReconcileSummary(summary);
+      const db = getDatabase();
+      const result = await runReliabilityCheckAndReconcile(db);
+      setReconcileSummary(result.reconcileSummary);
+      const nextDiag = await collectNotificationDiagnostics(db);
+      setDiagnostics(nextDiag);
+      setPermission(nextDiag.permission);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to reconcile notifications.'
       );
     } finally {
       setIsReconciling(false);
+    }
+  };
+
+  const handleOpenSystemSettings = async () => {
+    try {
+      await Linking.openSettings();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to open system settings.'
+      );
     }
   };
 
@@ -171,20 +199,63 @@ export default function SettingsScreen() {
 
         <View style={styles.divider} />
 
-        <Text style={styles.toggleLabel}>Schedule Reconciliation</Text>
+        <Text style={styles.toggleLabel}>Notification Health & Diagnostics</Text>
         <Text style={styles.caption}>
-          Checks active reminders against pending OS notifications within the
-          7-day rolling window (capped at 48 alerts for platform limits).
+          Checks active reminders against OS-pending alerts within the 7-day
+          rolling window (capped at {diagnostics?.globalCap ?? 48} alerts for
+          platform limits). Android and iOS may still delay or suppress alerts
+          under Focus/DND, Doze, battery optimization, or after a reboot until
+          the app is reopened.
         </Text>
-        <Pressable
-          style={styles.button}
-          onPress={handleReconcileNow}
-          disabled={isReconciling}
-        >
-          <Text style={styles.buttonText}>
-            {isReconciling ? 'Reconciling…' : 'Reconcile Notifications Now'}
-          </Text>
-        </Pressable>
+
+        {diagnostics ? (
+          <View style={styles.diagBox}>
+            <Text style={styles.diagLine}>
+              Timezone: {diagnostics.currentTimezoneId}
+              {diagnostics.timezoneDrift ? ' (changed — reconcile recommended)' : ''}
+            </Text>
+            <Text style={styles.diagLine}>
+              Active reminders: {diagnostics.activeReminderCount} · Tracked alerts:{' '}
+              {diagnostics.dbTrackedScheduledCount} · OS pending:{' '}
+              {diagnostics.osPendingCount}
+            </Text>
+            <Text style={styles.diagLine}>
+              Last reconciled:{' '}
+              {diagnostics.lastReconciledAtUtc
+                ? formatDueDateTime(diagnostics.lastReconciledAtUtc)
+                : 'Not yet run'}
+            </Text>
+            {diagnostics.hasDrift ? (
+              <Text style={styles.driftWarning}>
+                Schedule drift detected ({diagnostics.missingFromOsCount} missing from OS,{' '}
+                {diagnostics.untrackedInOsCount} untracked in OS). Tap Reconcile Now.
+              </Text>
+            ) : (
+              <Text style={styles.healthyText}>
+                Local schedule matches OS pending queue.
+              </Text>
+            )}
+          </View>
+        ) : null}
+
+        <View style={styles.buttonRow}>
+          <Pressable
+            style={styles.button}
+            onPress={handleReconcileNow}
+            disabled={isReconciling}
+          >
+            <Text style={styles.buttonText}>
+              {isReconciling ? 'Reconciling…' : 'Reconcile Now'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={handleOpenSystemSettings}
+          >
+            <Text style={styles.secondaryButtonText}>System Settings</Text>
+          </Pressable>
+        </View>
 
         {reconcileSummary ? (
           <View style={styles.recordBox}>
@@ -197,6 +268,17 @@ export default function SettingsScreen() {
                 ? ` · Deferred by cap: ${reconcileSummary.skippedByCapCount}`
                 : ''}
             </Text>
+          </View>
+        ) : null}
+
+        {diagnostics?.recentFailures?.length > 0 ? (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>Recent scheduling failures:</Text>
+            {diagnostics.recentFailures.map((ev) => (
+              <Text key={ev.id} style={styles.warningText}>
+                • {ev.details ?? 'Scheduling failed'} ({formatDueDateTime(ev.occurredAtUtc)})
+              </Text>
+            ))}
           </View>
         ) : null}
       </View>
@@ -335,5 +417,46 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
     fontSize: 14,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  secondaryButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.sm,
+  },
+  secondaryButtonText: {
+    color: colors.textPrimary,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  diagBox: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radii.sm,
+    padding: spacing.md,
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  diagLine: {
+    fontSize: 13,
+    color: colors.textPrimary,
+  },
+  driftWarning: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#92400E',
+    marginTop: spacing.xs,
+  },
+  healthyText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.success,
+    marginTop: spacing.xs,
   },
 });

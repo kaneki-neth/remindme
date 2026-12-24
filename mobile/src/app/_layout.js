@@ -12,7 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { getDatabase, initializeDatabase } from '../database/client';
 import { handleNotificationResponse } from '../features/notifications/actions';
-import { reconcileAllSchedules } from '../features/notifications/reconciler';
+import { runReliabilityCheckAndReconcile } from '../features/notifications/reliability';
 import {
   configureForegroundHandler,
   expoNotificationAdapter,
@@ -70,15 +70,15 @@ export default function RootLayout() {
 
     const subscription = expoNotificationAdapter.addResponseListener(processResponse);
 
-    // Reconcile rolling schedules on app launch and whenever returning to foreground.
-    reconcileAllSchedules(getDatabase()).catch(() => {
-      // Reconciliation failures should not block app startup.
+    // Reconcile rolling schedules and detect timezone/permission changes on launch and foreground resume.
+    runReliabilityCheckAndReconcile(getDatabase()).catch(() => {
+      // Reliability check failures should not block app startup.
     });
 
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        reconcileAllSchedules(getDatabase()).catch(() => {
-          // Best-effort foreground reconciliation.
+        runReliabilityCheckAndReconcile(getDatabase()).catch(() => {
+          // Best-effort foreground reliability check.
         });
       }
     });

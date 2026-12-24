@@ -1,7 +1,7 @@
 # RemindMe – Current Development Status
 
 **Last updated:** 2026-12-24  
-**Current stage:** Phase 6 implemented (ready for owner review & commit); **Phase 7 – Reliability and platform hardening** is next after Phase 6 sign-off.
+**Current stage:** Phase 7 implemented (ready for owner review & commit); **Phase 8 – Optional accounts and backend (Laravel + PostgreSQL)** is next after Phase 7 sign-off.
 
 This file is a fast-resume handoff for coding agents and the product owner so a new session can pick up immediately without re-reading every document in `docs/`. Always check `docs/07_AI_AGENT_GUIDE.md` for workflow rules and the relevant `docs/` file before planning a new phase.
 
@@ -33,8 +33,8 @@ This file is a fast-resume handoff for coding agents and the product owner so a 
 | 3 – Basic notifications | `DONE` | `1f17299` – Migration 003 (`reminder_schedules`, `notification_events`), `expo-notifications` adapter, private default, Settings permission/privacy UI, Detail status/retry |
 | 4 – Actions & snooze | `DONE` | `0d04503` – Migration 004 (`reminder_occurrences`, `snooze_records`), `REMINDER_ACTIONS` category (`Acknowledge`, `Snooze 15m`, `Complete`), snooze presets (`5m`–`1h`, `Tomorrow 9:00 AM` local, custom), Completed filter, 38 Jest tests passing |
 | 5 – Recurrence | `DONE` | Migration 005 (`recurrence_rules`, `scheduled_notifications`, `reminder_schedules` repeat columns), fixed & completion-based recurrence, repeat-until-acknowledged/completed/max-count, occurrence history, rolling reconciliation (7d / 48-cap), 53 Jest tests passing |
-| 6 – Tasks & dashboard | `READY FOR REVIEW` | Migration 006 (`tasks` + nullable `reminders.task_id`), task CRUD + status transitions, optional 1-to-many task↔reminder linking, Dashboard tab (Overdue/Today/Upcoming/Recently Completed + category & priority filters), 63 Jest tests passing |
-| 7 – Reliability | `NOT STARTED` | Real-device matrix, reboot/timezone/permission hardening |
+| 6 – Tasks & dashboard | `DONE` | Migration 006 (`tasks` + nullable `reminders.task_id`), task CRUD + status transitions, optional 1-to-many task↔reminder linking, Dashboard tab (Overdue/Today/Upcoming/Recently Completed + category & priority filters), 63 Jest tests passing |
+| 7 – Reliability | `READY FOR REVIEW` | Timezone & permission change detection (`reliability.js`), Notification Health & Diagnostics UI (`diagnostics.js` + Settings + System Settings link), Android/iOS real-device test matrix (`docs/08_RELIABILITY_AND_DEVICE_MATRIX.md`), 66 Jest tests passing |
 | 8 – Accounts / backend | `NOT STARTED` | Optional Laravel REST API + PostgreSQL |
 | 9 – Cloud sync | `NOT STARTED` | Outbox, pull cursor, idempotency, conflicts |
 | 10 – Public release | `NOT STARTED` | Store prep, privacy policy, release checklist |

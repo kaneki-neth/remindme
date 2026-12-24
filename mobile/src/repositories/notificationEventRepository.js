@@ -60,3 +60,15 @@ export async function listEventsForReminder(db, reminderId, { limit = 20 } = {})
   );
   return rows.map(mapEventRow);
 }
+
+export async function listRecentEventsByType(db, eventType, { limit = 5 } = {}) {
+  const rows = await db.getAllAsync(
+    `SELECT *
+     FROM notification_events
+     WHERE event_type = ?
+     ORDER BY occurred_at_utc DESC
+     LIMIT ?;`,
+    [eventType, limit]
+  );
+  return rows.map(mapEventRow);
+}
