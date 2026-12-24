@@ -59,6 +59,7 @@ function ThemedRootStack() {
         <Stack.Screen name="tasks/[id]/edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="categories/index" />
         <Stack.Screen name="notifications/history" />
+        <Stack.Screen name="profile/index" />
       </Stack>
     </>
   );

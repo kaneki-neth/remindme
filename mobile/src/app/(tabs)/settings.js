@@ -26,6 +26,10 @@ import {
   getNotificationShowDetailsPreference,
   setNotificationShowDetailsPreference,
 } from '../../features/notifications/scheduler';
+import {
+  getLocalProfile,
+  getProfileInitials,
+} from '../../features/profile/localProfile';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import {
   getDefaultSnoozeMinutesPreference,
@@ -49,7 +53,8 @@ const PERMISSION_LABELS = {
 };
 
 export default function SettingsScreen() {
-  const { colors, typography, spacing, themeMode, setThemeMode } = useTheme();
+  const { colors, typography, radii, spacing, themeMode, setThemeMode } = useTheme();
+  const [profile, setProfile] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
   const [defaultSnooze, setDefaultSnooze] = useState(15);
   const [showSnoozePicker, setShowSnoozePicker] = useState(false);
@@ -66,11 +71,14 @@ export default function SettingsScreen() {
     setError(null);
     try {
       const db = getDatabase();
-      const [showDetailsPref, snoozePref, diag] = await Promise.all([
-        getNotificationShowDetailsPreference(db),
-        getDefaultSnoozeMinutesPreference(db),
-        collectNotificationDiagnostics(db),
-      ]);
+      const [showDetailsPref, snoozePref, diag, localProfile] =
+        await Promise.all([
+          getNotificationShowDetailsPreference(db),
+          getDefaultSnoozeMinutesPreference(db),
+          collectNotificationDiagnostics(db),
+          getLocalProfile(db),
+        ]);
+      setProfile(localProfile);
       setShowDetails(showDetailsPref);
       setDefaultSnooze(snoozePref);
       setDiagnostics(diag);
@@ -181,6 +189,53 @@ export default function SettingsScreen() {
             </Text>
           </Card>
         ) : null}
+
+        <Card
+          tone="low"
+          onPress={() => router.push('/profile')}
+          style={styles.navRowCard}
+        >
+          <View
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: radii.pill,
+              backgroundColor: colors.primaryContainer,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {getProfileInitials(profile?.displayName) ? (
+              <Text
+                style={[
+                  typography.labelLg,
+                  { color: colors.onPrimaryContainer },
+                ]}
+              >
+                {getProfileInitials(profile?.displayName)}
+              </Text>
+            ) : (
+              <AppIcon
+                name="person"
+                size={20}
+                color={colors.onPrimaryContainer}
+              />
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={typography.titleMd}>
+              {profile?.displayName || 'Set up your profile'}
+            </Text>
+            <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={1}>
+              {profile?.email || 'Personalize your dashboard greeting'}
+            </Text>
+          </View>
+          <AppIcon
+            name="chevron_right"
+            size={20}
+            color={colors.onSurfaceVariant}
+          />
+        </Card>
 
         <Card tone="low" style={{ gap: spacing.md }}>
           <Text style={typography.titleMd}>Appearance</Text>

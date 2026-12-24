@@ -29,8 +29,12 @@ import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRep
 import { listReminders } from '../../repositories/reminderRepository';
 import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
 import { listTasks } from '../../repositories/taskRepository';
+import {
+  formatGreetingWithName,
+  getLocalProfile,
+} from '../../features/profile/localProfile';
 import { getDefaultSnoozeMinutesPreference, useTheme } from '../../theme';
-import { formatHeaderDate, getTimeOfDayGreeting } from '../../utils/datetime';
+import { formatHeaderDate } from '../../utils/datetime';
 
 function KpiCard({ label, count, tone, onPress }) {
   const { colors, typography, radii, spacing } = useTheme();
@@ -87,6 +91,7 @@ export default function DashboardScreen() {
   const [reminders, setReminders] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [statusMap, setStatusMap] = useState({});
+  const [profile, setProfile] = useState(null);
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
   const [snoozeTarget, setSnoozeTarget] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -97,11 +102,13 @@ export default function DashboardScreen() {
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const [reminderRows, taskRows, defaultSnooze] = await Promise.all([
-        listReminders(db, { status: null }),
-        listTasks(db, { status: null }),
-        getDefaultSnoozeMinutesPreference(db),
-      ]);
+      const [reminderRows, taskRows, defaultSnooze, localProfile] =
+        await Promise.all([
+          listReminders(db, { status: null }),
+          listTasks(db, { status: null }),
+          getDefaultSnoozeMinutesPreference(db),
+          getLocalProfile(db),
+        ]);
 
       const activeReminders = reminderRows.filter((r) => r.status === 'active');
       const entries = await Promise.all(
@@ -124,6 +131,7 @@ export default function DashboardScreen() {
       setReminders(reminderRows);
       setTasks(taskRows);
       setStatusMap(Object.fromEntries(entries));
+      setProfile(localProfile);
       setDefaultSnoozeMinutes(defaultSnooze);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
@@ -208,12 +216,17 @@ export default function DashboardScreen() {
         }}
       >
         <View style={styles.greetingRow}>
-          <View style={{ flex: 1 }}>
+          <Pressable
+            onPress={() => router.push('/profile')}
+            style={{ flex: 1 }}
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
+          >
             <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
-            <Text style={[typography.displayLg, { marginTop: 2 }]}>
-              {getTimeOfDayGreeting()}
+            <Text style={[typography.displayLg, { marginTop: 2 }]} numberOfLines={1}>
+              {formatGreetingWithName(new Date(), profile?.displayName)}
             </Text>
-          </View>
+          </Pressable>
           <IconButton
             icon="history"
             onPress={() => router.push('/notifications/history')}
