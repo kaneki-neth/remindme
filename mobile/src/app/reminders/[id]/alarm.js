@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -23,6 +24,8 @@ import {
 import { getNotificationSoundSettings } from '../../../features/notifications/scheduler';
 import { getRecurrenceRuleForReminder } from '../../../repositories/recurrenceRuleRepository';
 import { getReminderById } from '../../../repositories/reminderRepository';
+import { dismissAndroidDisplayedNotification } from '../../../services/notifications/androidAlarmAdapter';
+import { expoNotificationAdapter } from '../../../services/notifications/expoNotificationAdapter';
 import {
   playSoundPreview,
   stopSoundPreview,
@@ -38,8 +41,11 @@ const QUICK_SNOOZE_OPTIONS = [
 ];
 
 export default function ReminderAlarmScreen() {
-  const { id } = useLocalSearchParams();
+  const { id, notificationId } = useLocalSearchParams();
   const reminderId = Array.isArray(id) ? id[0] : id;
+  const activeNotificationId = Array.isArray(notificationId)
+    ? notificationId[0]
+    : notificationId;
   const { colors, typography, radii, spacing } = useTheme();
 
   const [reminder, setReminder] = useState(null);
@@ -48,6 +54,14 @@ export default function ReminderAlarmScreen() {
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
   const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
+
+  const stopAlarmAudio = useCallback(() => {
+    stopSoundPreview();
+    if (activeNotificationId) {
+      dismissAndroidDisplayedNotification(activeNotificationId).catch(() => {});
+      expoNotificationAdapter.dismissNotification(activeNotificationId).catch(() => {});
+    }
+  }, [activeNotificationId]);
 
   const loadAlarm = useCallback(async () => {
     if (!reminderId) {
@@ -67,7 +81,13 @@ export default function ReminderAlarmScreen() {
       setSoundMode(soundSettings.soundMode);
       setDefaultSnoozeMinutes(defaultSnooze);
 
-      if (soundSettings.soundMode !== NOTIFICATION_SOUND_MODES.SILENT) {
+      // On Android, the OS notification channel / Notifee alarm plays the sound
+      // natively without registering a MediaSession in the music player.
+      // Only use in-app audio playback on non-Android platforms (e.g. iOS).
+      if (
+        Platform.OS !== 'android' &&
+        soundSettings.soundMode !== NOTIFICATION_SOUND_MODES.SILENT
+      ) {
         playSoundPreview(soundSettings.soundMode, { loop: true }).catch(() => {});
       }
     } finally {
@@ -78,12 +98,12 @@ export default function ReminderAlarmScreen() {
   useEffect(() => {
     loadAlarm();
     return () => {
-      stopSoundPreview();
+      stopAlarmAudio();
     };
-  }, [loadAlarm]);
+  }, [loadAlarm, stopAlarmAudio]);
 
   const finishAndClose = () => {
-    stopSoundPreview();
+    stopAlarmAudio();
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -94,7 +114,7 @@ export default function ReminderAlarmScreen() {
   const handleAcknowledge = async () => {
     if (!reminder || isBusy) return;
     setIsBusy(true);
-    stopSoundPreview();
+    stopAlarmAudio();
     try {
       await acknowledgeReminder(getDatabase(), reminder.id);
       finishAndClose();
@@ -106,7 +126,7 @@ export default function ReminderAlarmScreen() {
   const handleComplete = async () => {
     if (!reminder || isBusy) return;
     setIsBusy(true);
-    stopSoundPreview();
+    stopAlarmAudio();
     try {
       await completeReminder(getDatabase(), reminder.id);
       finishAndClose();
@@ -118,7 +138,7 @@ export default function ReminderAlarmScreen() {
   const handleSnooze = async (preset) => {
     if (!reminder || isBusy) return;
     setIsBusy(true);
-    stopSoundPreview();
+    stopAlarmAudio();
     try {
       await snoozeReminder(getDatabase(), reminder.id, { preset });
       finishAndClose();

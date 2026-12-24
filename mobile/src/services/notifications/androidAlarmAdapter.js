@@ -151,6 +151,7 @@ export async function scheduleAndroidFullScreenAlarm({
         channelId,
         category: AndroidCategory.ALARM,
         importance: AndroidImportance.HIGH,
+        loopSound: soundMode !== NOTIFICATION_SOUND_MODES.SILENT,
         pressAction: { id: 'default', launchActivity: 'default' },
         fullScreenAction: { id: 'default', launchActivity: 'default' },
         actions,

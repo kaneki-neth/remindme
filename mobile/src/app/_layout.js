@@ -195,7 +195,10 @@ export default function RootLayout() {
           await dismissAndroidDisplayedNotification(notificationId);
           return;
         }
-        router.push(`/reminders/${reminderId}/alarm`);
+        router.push({
+          pathname: `/reminders/${reminderId}/alarm`,
+          params: notificationId ? { notificationId } : {},
+        });
       } catch {
         // Ignore stale alarm notification events.
       }
@@ -213,6 +216,7 @@ export default function RootLayout() {
           handleAndroidAlarm({
             actionId: initialAlarm?.pressAction?.id ?? 'default',
             reminderId,
+            notificationId: initialAlarm?.notification?.id ?? null,
           });
         }
       })
@@ -228,7 +232,11 @@ export default function RootLayout() {
           getDatabase()
         ).catch(() => false);
         if (alarmEnabled) {
-          router.push(`/reminders/${reminderId}/alarm`);
+          const notifId = notification?.request?.identifier ?? null;
+          router.push({
+            pathname: `/reminders/${reminderId}/alarm`,
+            params: notifId ? { notificationId: notifId } : {},
+          });
         }
       }
     );

@@ -1,4 +1,4 @@
-import { createAudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { NOTIFICATION_SOUND_MODES } from '../../domain/notifications/sound';
 
 const SOUND_ASSETS = {
@@ -9,16 +9,29 @@ const SOUND_ASSETS = {
 };
 
 let activePlayer = null;
+let activeSubscription = null;
+let audioModeConfigured = false;
 
 export function stopSoundPreview() {
-  if (activePlayer) {
+  if (activeSubscription) {
     try {
-      activePlayer.pause();
-      activePlayer.remove();
+      activeSubscription.remove();
+    } catch {
+      // Ignore cleanup errors.
+    }
+    activeSubscription = null;
+  }
+
+  if (activePlayer) {
+    const player = activePlayer;
+    activePlayer = null;
+    try {
+      player.pause();
+      player.clearLockScreenControls?.();
+      player.remove();
     } catch {
       // Ignore cleanup errors if player was already released.
     }
-    activePlayer = null;
   }
 }
 
@@ -34,9 +47,29 @@ export async function playSoundPreview(soundMode, { loop = false } = {}) {
   }
 
   stopSoundPreview();
-  const player = createAudioPlayer(asset);
+
+  if (!audioModeConfigured) {
+    try {
+      await setAudioModeAsync({
+        interruptionMode: 'mixWithOthers',
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+      });
+      audioModeConfigured = true;
+    } catch {
+      // Continue even if audio mode configuration is unsupported in test/web environments.
+    }
+  }
+
+  const player = createAudioPlayer(asset, { keepAudioSessionActive: false });
   if (loop) {
     player.loop = true;
+  } else if (typeof player.addListener === 'function') {
+    activeSubscription = player.addListener('playbackStatusUpdate', (status) => {
+      if (status?.didJustFinish) {
+        stopSoundPreview();
+      }
+    });
   }
   activePlayer = player;
   player.play();
