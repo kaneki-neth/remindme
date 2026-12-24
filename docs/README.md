@@ -39,6 +39,8 @@ The project must be built incrementally. An agent must not attempt to implement 
 5. `05_OFFLINE_AND_CLOUD_SYNC.md` – local-first behavior and future synchronization.
 6. `06_ROADMAP_AND_PROGRESS.md` – phase-by-phase delivery and progress tracking.
 7. `07_AI_AGENT_GUIDE.md` – rules for AI-assisted development.
+8. `08_RELIABILITY_AND_DEVICE_MATRIX.md` – real-device notification reliability test matrix.
+9. `09_DEVELOPER_AND_BUILD_GUIDE.md` – developer onboarding, local dev, testing, and EAS/local build commands.
 
 ## How to use these files
 
