@@ -25,6 +25,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { getDatabase, initializeDatabase } from '../database/client';
 import { handleNotificationResponse } from '../features/notifications/actions';
 import { runReliabilityCheckAndReconcile } from '../features/notifications/reliability';
+import { getNotificationSoundSettings } from '../features/notifications/scheduler';
+import { NOTIFICATION_SOUND_MODES } from '../domain/notifications/sound';
 import {
   configureForegroundHandler,
   expoNotificationAdapter,
@@ -59,6 +61,7 @@ function ThemedRootStack() {
         <Stack.Screen name="tasks/[id]/edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="categories/index" />
         <Stack.Screen name="notifications/history" />
+        <Stack.Screen name="notifications/appearance" />
         <Stack.Screen name="profile/index" />
       </Stack>
     </>
@@ -91,7 +94,12 @@ export default function RootLayout() {
       ]);
 
       setFontsLoaded(fontResult);
-      await configureForegroundHandler().catch(() => {
+      const soundSettings = await getNotificationSoundSettings(
+        getDatabase()
+      ).catch(() => ({ soundMode: NOTIFICATION_SOUND_MODES.DEFAULT }));
+      await configureForegroundHandler({
+        playSound: soundSettings.soundMode !== NOTIFICATION_SOUND_MODES.SILENT,
+      }).catch(() => {
         // Notification handler setup failure should not block local database access.
       });
       setStatus('ready');

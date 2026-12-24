@@ -7,9 +7,18 @@ import { createReminder, ValidationError } from '../../features/reminders/useCas
 import { listCategories } from '../../repositories/categoryRepository';
 import { listTasks } from '../../repositories/taskRepository';
 
+function firstParam(val) {
+  const resolved = Array.isArray(val) ? val[0] : val;
+  return resolved && resolved.length > 0 ? resolved : null;
+}
+
 export default function NewReminderScreen() {
-  const { taskId } = useLocalSearchParams();
-  const initialTaskId = Array.isArray(taskId) ? taskId[0] : taskId ?? null;
+  const params = useLocalSearchParams();
+  const initialTaskId = firstParam(params.taskId);
+  const initialTitle = firstParam(params.title) ?? '';
+  const initialDueAtUtc = firstParam(params.dueAtUtc);
+  const initialCategoryId = firstParam(params.categoryId);
+  const initialPriority = firstParam(params.priority);
 
   const [categories, setCategories] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -61,7 +70,13 @@ export default function NewReminderScreen() {
 
   return (
     <ReminderForm
-      initialValues={{ taskId: initialTaskId }}
+      initialValues={{
+        taskId: initialTaskId,
+        title: initialTitle,
+        dueAtUtc: initialDueAtUtc,
+        categoryId: initialCategoryId,
+        priority: initialPriority ?? undefined,
+      }}
       categories={categories}
       tasks={tasks}
       titleText="New reminder"

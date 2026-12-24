@@ -23,8 +23,20 @@ import { getDatabase } from '../../database/client';
 import { collectNotificationDiagnostics } from '../../features/notifications/diagnostics';
 import { runReliabilityCheckAndReconcile } from '../../features/notifications/reliability';
 import {
+  NOTIFICATION_PRESENTATION_OPTIONS,
+  NOTIFICATION_PRESENTATION_STYLES,
+} from '../../domain/notifications/content';
+import {
+  NOTIFICATION_SOUND_MODES,
+  NOTIFICATION_SOUND_OPTIONS,
+} from '../../domain/notifications/sound';
+import {
+  getNotificationPresentationSettings,
   getNotificationShowDetailsPreference,
+  getNotificationSoundSettings,
   setNotificationShowDetailsPreference,
+  setNotificationSoundPreference,
+  setNotificationVibratePreference,
 } from '../../features/notifications/scheduler';
 import {
   getLocalProfile,
@@ -56,6 +68,11 @@ export default function SettingsScreen() {
   const { colors, typography, radii, spacing, themeMode, setThemeMode } = useTheme();
   const [profile, setProfile] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
+  const [presentationStyle, setPresentationStyle] = useState(
+    NOTIFICATION_PRESENTATION_STYLES.PRIVATE
+  );
+  const [soundMode, setSoundMode] = useState(NOTIFICATION_SOUND_MODES.DEFAULT);
+  const [vibrate, setVibrate] = useState(true);
   const [defaultSnooze, setDefaultSnooze] = useState(15);
   const [showSnoozePicker, setShowSnoozePicker] = useState(false);
   const [permission, setPermission] = useState({
@@ -71,15 +88,26 @@ export default function SettingsScreen() {
     setError(null);
     try {
       const db = getDatabase();
-      const [showDetailsPref, snoozePref, diag, localProfile] =
-        await Promise.all([
-          getNotificationShowDetailsPreference(db),
-          getDefaultSnoozeMinutesPreference(db),
-          collectNotificationDiagnostics(db),
-          getLocalProfile(db),
-        ]);
+      const [
+        showDetailsPref,
+        presentationSettings,
+        soundSettings,
+        snoozePref,
+        diag,
+        localProfile,
+      ] = await Promise.all([
+        getNotificationShowDetailsPreference(db),
+        getNotificationPresentationSettings(db),
+        getNotificationSoundSettings(db),
+        getDefaultSnoozeMinutesPreference(db),
+        collectNotificationDiagnostics(db),
+        getLocalProfile(db),
+      ]);
       setProfile(localProfile);
       setShowDetails(showDetailsPref);
+      setPresentationStyle(presentationSettings.presentationStyle);
+      setSoundMode(soundSettings.soundMode);
+      setVibrate(soundSettings.vibrate);
       setDefaultSnooze(snoozePref);
       setDiagnostics(diag);
       setPermission(diag.permission);
@@ -104,6 +132,46 @@ export default function SettingsScreen() {
         err instanceof Error
           ? err.message
           : 'Unable to save privacy preference.'
+      );
+    }
+  };
+
+  const handleChangeSoundMode = async (nextMode) => {
+    const prev = soundMode;
+    setSoundMode(nextMode);
+    setError(null);
+    try {
+      const db = getDatabase();
+      await setNotificationSoundPreference(db, nextMode);
+      await expoNotificationAdapter
+        .configureForegroundHandler({
+          playSound: nextMode !== NOTIFICATION_SOUND_MODES.SILENT,
+        })
+        .catch(() => {});
+      await runReliabilityCheckAndReconcile(db).catch(() => {});
+    } catch (err) {
+      setSoundMode(prev);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save notification sound setting.'
+      );
+    }
+  };
+
+  const handleToggleVibrate = async (nextVibrate) => {
+    setVibrate(nextVibrate);
+    setError(null);
+    try {
+      const db = getDatabase();
+      await setNotificationVibratePreference(db, nextVibrate);
+      await runReliabilityCheckAndReconcile(db).catch(() => {});
+    } catch (err) {
+      setVibrate(!nextVibrate);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save vibration setting.'
       );
     }
   };
@@ -282,6 +350,37 @@ export default function SettingsScreen() {
             style={[styles.divider, { backgroundColor: colors.outlineVariant }]}
           />
 
+          <Pressable
+            onPress={() => router.push('/notifications/appearance')}
+            style={styles.settingRow}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={typography.labelLg}>Notification appearance</Text>
+              <Text style={[typography.bodySm, { marginTop: 2 }]}>
+                Choose Private, Compact, or Detailed alert style & actions
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Badge
+                label={
+                  NOTIFICATION_PRESENTATION_OPTIONS.find(
+                    (o) => o.value === presentationStyle
+                  )?.shortLabel ?? 'Private'
+                }
+                tone="secondary"
+              />
+              <AppIcon
+                name="chevron_right"
+                size={20}
+                color={colors.onSurfaceVariant}
+              />
+            </View>
+          </Pressable>
+
+          <View
+            style={[styles.divider, { backgroundColor: colors.outlineVariant }]}
+          />
+
           <ToggleRow
             title="Detailed notification previews"
             subtitle={
@@ -292,6 +391,38 @@ export default function SettingsScreen() {
             value={showDetails}
             onValueChange={handleToggleShowDetails}
           />
+
+          <View
+            style={[styles.divider, { backgroundColor: colors.outlineVariant }]}
+          />
+
+          <View style={{ gap: spacing.sm }}>
+            <View>
+              <Text style={typography.labelLg}>Notification sound</Text>
+              <Text style={[typography.bodySm, { marginTop: 2 }]}>
+                {soundMode === NOTIFICATION_SOUND_MODES.SILENT
+                  ? 'Visual alerts only (no notification sound)'
+                  : 'Uses your device default notification tone'}
+              </Text>
+            </View>
+            <SegmentedControl
+              options={NOTIFICATION_SOUND_OPTIONS}
+              value={soundMode}
+              onChange={handleChangeSoundMode}
+            />
+          </View>
+
+          <ToggleRow
+            title="Vibration"
+            subtitle="Vibrate on Android alerts (iOS follows system haptics)"
+            value={vibrate}
+            onValueChange={handleToggleVibrate}
+          />
+
+          <Text style={typography.bodySm}>
+            Device silent mode, Do Not Disturb, or OS notification settings can
+            override app sound preferences.
+          </Text>
         </Card>
 
         <Card

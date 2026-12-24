@@ -1,4 +1,12 @@
-import { buildNotificationContent } from '../../domain/notifications/content';
+import {
+  buildNotificationContent,
+  normalizePresentationStyle,
+  NOTIFICATION_PRESENTATION_STYLES,
+} from '../../domain/notifications/content';
+import {
+  normalizeSoundMode,
+  NOTIFICATION_SOUND_MODES,
+} from '../../domain/notifications/sound';
 import { REPEAT_END_CONDITIONS } from '../../domain/recurrence/constants';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import { getMeta, setMeta } from '../../repositories/appMetaRepository';
@@ -23,6 +31,10 @@ import { expoNotificationAdapter } from '../../services/notifications/expoNotifi
 import { generateUuid } from '../../utils/uuid';
 
 export const SHOW_DETAILS_META_KEY = 'notification_show_details';
+export const PRESENTATION_STYLE_META_KEY = 'notification_presentation_style';
+export const SHOW_ACTIONS_META_KEY = 'notification_show_actions';
+export const SOUND_MODE_META_KEY = 'notification_sound_mode';
+export const VIBRATE_META_KEY = 'notification_vibrate';
 
 export async function getNotificationShowDetailsPreference(db) {
   const record = await getMeta(db, SHOW_DETAILS_META_KEY);
@@ -30,8 +42,101 @@ export async function getNotificationShowDetailsPreference(db) {
 }
 
 export async function setNotificationShowDetailsPreference(db, showDetails) {
-  await setMeta(db, SHOW_DETAILS_META_KEY, showDetails ? 'true' : 'false');
-  return Boolean(showDetails);
+  const enabled = Boolean(showDetails);
+  await setMeta(db, SHOW_DETAILS_META_KEY, enabled ? 'true' : 'false');
+  await setMeta(
+    db,
+    PRESENTATION_STYLE_META_KEY,
+    enabled
+      ? NOTIFICATION_PRESENTATION_STYLES.DETAILED
+      : NOTIFICATION_PRESENTATION_STYLES.PRIVATE
+  );
+  return enabled;
+}
+
+export async function getNotificationPresentationStylePreference(db) {
+  const record = await getMeta(db, PRESENTATION_STYLE_META_KEY);
+  if (record?.value) {
+    return normalizePresentationStyle(record.value);
+  }
+  const legacyShowDetails = await getNotificationShowDetailsPreference(db);
+  return legacyShowDetails
+    ? NOTIFICATION_PRESENTATION_STYLES.DETAILED
+    : NOTIFICATION_PRESENTATION_STYLES.PRIVATE;
+}
+
+export async function setNotificationPresentationStylePreference(db, style) {
+  const normalized = normalizePresentationStyle(style);
+  await setMeta(db, PRESENTATION_STYLE_META_KEY, normalized);
+  await setMeta(
+    db,
+    SHOW_DETAILS_META_KEY,
+    normalized !== NOTIFICATION_PRESENTATION_STYLES.PRIVATE ? 'true' : 'false'
+  );
+  return normalized;
+}
+
+export async function getNotificationShowActionsPreference(db) {
+  const record = await getMeta(db, SHOW_ACTIONS_META_KEY);
+  if (record?.value === 'false') {
+    return false;
+  }
+  return true;
+}
+
+export async function setNotificationShowActionsPreference(db, showActions) {
+  const normalized = Boolean(showActions);
+  await setMeta(db, SHOW_ACTIONS_META_KEY, normalized ? 'true' : 'false');
+  return normalized;
+}
+
+export async function getNotificationPresentationSettings(db) {
+  const [presentationStyle, showActions] = await Promise.all([
+    getNotificationPresentationStylePreference(db),
+    getNotificationShowActionsPreference(db),
+  ]);
+  return {
+    presentationStyle,
+    showDetails:
+      presentationStyle !== NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
+    showActions,
+  };
+}
+
+export async function getNotificationSoundPreference(db) {
+  const record = await getMeta(db, SOUND_MODE_META_KEY);
+  return normalizeSoundMode(record?.value);
+}
+
+export async function setNotificationSoundPreference(db, mode) {
+  const normalized = normalizeSoundMode(mode);
+  await setMeta(db, SOUND_MODE_META_KEY, normalized);
+  return normalized;
+}
+
+export async function getNotificationVibratePreference(db) {
+  const record = await getMeta(db, VIBRATE_META_KEY);
+  if (record?.value === 'false') {
+    return false;
+  }
+  return true;
+}
+
+export async function setNotificationVibratePreference(db, vibrate) {
+  const normalized = Boolean(vibrate);
+  await setMeta(db, VIBRATE_META_KEY, normalized ? 'true' : 'false');
+  return normalized;
+}
+
+export async function getNotificationSoundSettings(db) {
+  const [soundMode, vibrate] = await Promise.all([
+    getNotificationSoundPreference(db),
+    getNotificationVibratePreference(db),
+  ]);
+  return {
+    soundMode: soundMode ?? NOTIFICATION_SOUND_MODES.DEFAULT,
+    vibrate,
+  };
 }
 
 /**
@@ -312,15 +417,24 @@ export async function syncOneTimeScheduleForReminder(
     return failedSchedule;
   }
 
-  const showDetails = await getNotificationShowDetailsPreference(db);
-  const content = buildNotificationContent(reminder, { showDetails });
+  const [presentation, soundSettings] = await Promise.all([
+    getNotificationPresentationSettings(db),
+    getNotificationSoundSettings(db),
+  ]);
+  const content = buildNotificationContent(reminder, {
+    presentationStyle: presentation.presentationStyle,
+  });
 
   try {
     const { deviceNotificationId } = await adapter.scheduleOneTime({
       triggerDate,
       title: content.title,
+      subtitle: content.subtitle,
       body: content.body,
       data: content.data,
+      soundMode: soundSettings.soundMode,
+      vibrate: soundSettings.vibrate,
+      showActions: presentation.showActions,
     });
 
     const scheduled = await upsertOneTimeSchedule(db, reminder, existingSchedule, {

@@ -39,7 +39,8 @@ import { generateUuid } from '../../utils/uuid';
 import { reconcileReminderNotifications } from './reconciler';
 import {
   cancelSchedulesForReminder,
-  getNotificationShowDetailsPreference,
+  getNotificationPresentationSettings,
+  getNotificationSoundSettings,
 } from './scheduler';
 
 async function ensureCurrentOccurrence(db, reminder, nowUtc) {
@@ -353,18 +354,27 @@ export async function snoozeReminder(
     { now }
   );
 
-  const showDetails = await getNotificationShowDetailsPreference(db);
-  const content = buildNotificationContent(reminder, { showDetails });
+  const [presentation, soundSettings] = await Promise.all([
+    getNotificationPresentationSettings(db),
+    getNotificationSoundSettings(db),
+  ]);
+  const content = buildNotificationContent(reminder, {
+    presentationStyle: presentation.presentationStyle,
+  });
 
   try {
     const { deviceNotificationId } = await adapter.scheduleOneTime({
       triggerDate: target.snoozedUntilDate,
       title: content.title,
+      subtitle: content.subtitle,
       body: content.body,
       data: {
         ...content.data,
         isSnooze: true,
       },
+      soundMode: soundSettings.soundMode,
+      vibrate: soundSettings.vibrate,
+      showActions: presentation.showActions,
     });
 
     const snooze = await insertSnoozeRecord(db, {

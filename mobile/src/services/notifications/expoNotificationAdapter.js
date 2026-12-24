@@ -1,7 +1,13 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import {
+  ANDROID_CHANNEL_IDS,
+  NOTIFICATION_SOUND_MODES,
+  resolveAndroidChannelId,
+  resolveNotificationSoundValue,
+} from '../../domain/notifications/sound';
 
-export const ANDROID_REMINDERS_CHANNEL_ID = 'reminders_default';
+export const ANDROID_REMINDERS_CHANNEL_ID = ANDROID_CHANNEL_IDS.DEFAULT;
 export const REMINDER_CATEGORY_ID = 'REMINDER_ACTIONS';
 
 export const NOTIFICATION_ACTION_IDS = {
@@ -11,7 +17,8 @@ export const NOTIFICATION_ACTION_IDS = {
   DEFAULT: Notifications.DEFAULT_ACTION_IDENTIFIER,
 };
 
-let configured = false;
+let foregroundPlaySound = true;
+let handlerRegistered = false;
 
 function normalizePermission(response) {
   const status = response?.status ?? 'undetermined';
@@ -24,28 +31,70 @@ function normalizePermission(response) {
 
 /**
  * Configures foreground notification presentation, interactive action categories,
- * and the default Android notification channel. Safe to call multiple times.
+ * and Android notification channels for each sound/vibration mode.
+ * Safe to call multiple times (e.g. when the user updates sound preferences).
  */
-export async function configureForegroundHandler() {
-  if (!configured) {
+export async function configureForegroundHandler({ playSound = true } = {}) {
+  foregroundPlaySound = Boolean(playSound);
+
+  if (!handlerRegistered) {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
         shouldShowBanner: true,
         shouldShowList: true,
-        shouldPlaySound: true,
+        shouldPlaySound: foregroundPlaySound,
         shouldSetBadge: false,
       }),
     });
-    configured = true;
+    handlerRegistered = true;
   }
 
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(ANDROID_REMINDERS_CHANNEL_ID, {
-      name: 'Reminders',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-    });
+    await Notifications.setNotificationChannelAsync(
+      ANDROID_CHANNEL_IDS.DEFAULT,
+      {
+        name: 'Reminders',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+        enableVibrate: true,
+        vibrationPattern: [0, 250, 250, 250],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      }
+    );
+
+    await Notifications.setNotificationChannelAsync(
+      ANDROID_CHANNEL_IDS.DEFAULT_NO_VIBRATE,
+      {
+        name: 'Reminders (No vibration)',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+        enableVibrate: false,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      }
+    );
+
+    await Notifications.setNotificationChannelAsync(
+      ANDROID_CHANNEL_IDS.SILENT_VIBRATE,
+      {
+        name: 'Reminders (Silent, vibrate)',
+        importance: Notifications.AndroidImportance.DEFAULT,
+        sound: null,
+        enableVibrate: true,
+        vibrationPattern: [0, 250, 250, 250],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      }
+    );
+
+    await Notifications.setNotificationChannelAsync(
+      ANDROID_CHANNEL_IDS.SILENT,
+      {
+        name: 'Reminders (Silent)',
+        importance: Notifications.AndroidImportance.LOW,
+        sound: null,
+        enableVibrate: false,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      }
+    );
   }
 
   await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY_ID, [
@@ -77,27 +126,46 @@ export async function requestPermission() {
   return normalizePermission(response);
 }
 
-export async function scheduleOneTime({ triggerDate, title, body, data }) {
+export async function scheduleOneTime({
+  triggerDate,
+  title,
+  subtitle,
+  body,
+  data,
+  soundMode = NOTIFICATION_SOUND_MODES.DEFAULT,
+  vibrate = true,
+  showActions = true,
+}) {
+  const channelId = resolveAndroidChannelId({ soundMode, vibrate });
+  const sound = resolveNotificationSoundValue({ soundMode });
+
   const trigger =
     Platform.OS === 'android'
       ? {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: triggerDate,
-          channelId: ANDROID_REMINDERS_CHANNEL_ID,
+          channelId,
         }
       : {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: triggerDate,
         };
 
+  const content = {
+    title,
+    body,
+    data,
+    sound,
+  };
+  if (subtitle) {
+    content.subtitle = subtitle;
+  }
+  if (showActions) {
+    content.categoryIdentifier = REMINDER_CATEGORY_ID;
+  }
+
   const deviceNotificationId = await Notifications.scheduleNotificationAsync({
-    content: {
-      title,
-      body,
-      data,
-      sound: true,
-      categoryIdentifier: REMINDER_CATEGORY_ID,
-    },
+    content,
     trigger,
   });
 

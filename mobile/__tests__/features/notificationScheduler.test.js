@@ -197,8 +197,12 @@ describe('notification scheduler', () => {
     expect(adapter.scheduleOneTime).toHaveBeenCalledWith({
       triggerDate: new Date('2026-12-21T09:00:00.000Z'),
       title: DEFAULT_PRIVATE_TITLE,
+      subtitle: undefined,
       body: DEFAULT_PRIVATE_BODY,
       data: { reminderId: 'rem-1' },
+      soundMode: 'default',
+      vibrate: true,
+      showActions: true,
     });
     expect(schedule.schedulingStatus).toBe(SCHEDULING_STATUSES.SCHEDULED);
     expect(schedule.deviceNotificationId).toBe('os-notif-1');
@@ -214,7 +218,7 @@ describe('notification scheduler', () => {
     expect(adapter.scheduleOneTime).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Doctor appointment',
-        body: 'Bring lab results',
+        body: expect.stringContaining('Bring lab results'),
       })
     );
   });
