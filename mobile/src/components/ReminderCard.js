@@ -22,7 +22,7 @@ function getStatusBadge(reminder, { isOverdue, isAcknowledged, isSnoozed }) {
     return { label: 'Acknowledged', tone: 'warning' };
   }
   if (isSnoozed) {
-    return { label: 'Snoozed', tone: 'secondary' };
+    return { label: 'Remind again', tone: 'secondary' };
   }
   if (reminder.priority === REMINDER_PRIORITIES.URGENT) {
     return { label: 'Urgent', tone: 'error' };
@@ -164,11 +164,11 @@ export function ReminderCard({
               />
             ) : null}
             <Button
-              label="Snooze"
+              label="Remind again"
               variant="outlined"
               size="sm"
               onPress={onSnooze}
-              style={{ flex: 0.9 }}
+              style={{ flex: 1.05 }}
             />
             <Button
               label="Complete"

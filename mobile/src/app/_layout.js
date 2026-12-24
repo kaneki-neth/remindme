@@ -38,6 +38,7 @@ import {
 import { NOTIFICATION_SOUND_MODES } from '../domain/notifications/sound';
 import { SNOOZE_PRESETS } from '../domain/notifications/snooze';
 import {
+  dismissAndroidDisplayedNotification,
   getInitialAndroidAlarmNotification,
   subscribeAndroidAlarmEvents,
 } from '../services/notifications/androidAlarmAdapter';
@@ -147,13 +148,20 @@ export default function RootLayout() {
       try {
         const db = getDatabase();
         const result = await handleNotificationResponse(db, response);
+        const sourceId = response.notification?.request?.identifier ?? null;
+        if (sourceId) {
+          await expoNotificationAdapter.dismissNotification(sourceId);
+        }
         expoNotificationAdapter.clearLastNotificationResponse();
-        if (result.handled && result.reminderId) {
-          const isDefaultTap =
-            response.actionIdentifier === NOTIFICATION_ACTION_IDS.DEFAULT;
+
+        // Only open/navigate when the user taps the notification body itself;
+        // action buttons (Acknowledge, Remind in 15m, Complete) execute and auto-close.
+        const isDefaultTap =
+          response.actionIdentifier === NOTIFICATION_ACTION_IDS.DEFAULT;
+        if (result.handled && result.reminderId && isDefaultTap) {
           const alarmEnabled =
             await getNotificationFullScreenAlarmPreference(db).catch(() => false);
-          if (isDefaultTap && alarmEnabled) {
+          if (alarmEnabled) {
             router.push(`/reminders/${result.reminderId}/alarm`);
           } else {
             router.push(`/reminders/${result.reminderId}`);
@@ -164,7 +172,7 @@ export default function RootLayout() {
       }
     };
 
-    const handleAndroidAlarm = async ({ actionId, reminderId }) => {
+    const handleAndroidAlarm = async ({ actionId, reminderId, notificationId }) => {
       if (!reminderId) {
         return;
       }
@@ -172,19 +180,19 @@ export default function RootLayout() {
         const db = getDatabase();
         if (actionId === NOTIFICATION_ACTION_IDS.ACKNOWLEDGE) {
           await acknowledgeReminder(db, reminderId);
-          router.push(`/reminders/${reminderId}`);
+          await dismissAndroidDisplayedNotification(notificationId);
           return;
         }
         if (actionId === NOTIFICATION_ACTION_IDS.SNOOZE_15M) {
           await snoozeReminder(db, reminderId, {
             preset: SNOOZE_PRESETS.FIFTEEN_MINUTES,
           });
-          router.push(`/reminders/${reminderId}`);
+          await dismissAndroidDisplayedNotification(notificationId);
           return;
         }
         if (actionId === NOTIFICATION_ACTION_IDS.COMPLETE) {
           await completeReminder(db, reminderId);
-          router.push(`/reminders/${reminderId}`);
+          await dismissAndroidDisplayedNotification(notificationId);
           return;
         }
         router.push(`/reminders/${reminderId}/alarm`);

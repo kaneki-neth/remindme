@@ -74,7 +74,7 @@ const EVENT_LABELS = {
   scheduled: 'Notification scheduled',
   scheduling_failed: 'Scheduling failed',
   acknowledged: 'Reminder acknowledged',
-  snoozed: 'Reminder snoozed',
+  snoozed: 'Remind again scheduled',
   cancelled: 'Notification cancelled',
   action_received: 'Action received',
   planned: 'Alert planned',
@@ -187,7 +187,7 @@ export default function ReminderDetailScreen() {
     try {
       await snoozeReminder(getDatabase(), reminder.id, { preset, customDate });
       setShowSnoozeSheet(false);
-      setActionMessage('Notification snoozed. Base schedule unchanged.');
+      setActionMessage('Remind again scheduled from now. Base schedule unchanged.');
       await loadReminder();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to snooze.');
@@ -422,7 +422,7 @@ export default function ReminderDetailScreen() {
               <View style={styles.dueRow}>
                 <AppIcon name="snooze" size={18} color={colors.warning} />
                 <Text style={[typography.bodySm, { color: colors.warning }]}>
-                  Snoozed until {formatDueDateTime(activeSnooze.snoozedUntilUtc)}
+                  Reminding again at {formatDueDateTime(activeSnooze.snoozedUntilUtc)}
                 </Text>
               </View>
             ) : null}
@@ -510,7 +510,7 @@ export default function ReminderDetailScreen() {
               />
 
               <View style={{ gap: spacing.sm }}>
-                <Text style={typography.labelMd}>Snooze notification</Text>
+                <Text style={typography.labelMd}>Remind again</Text>
                 <View style={styles.snoozeChipRow}>
                   {INLINE_SNOOZE_CHIPS.map((chip) => (
                     <Chip

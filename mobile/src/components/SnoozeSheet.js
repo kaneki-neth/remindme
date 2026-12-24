@@ -144,23 +144,23 @@ export function SnoozeSheet({
 
           <View style={styles.sheetHeader}>
             <View style={{ flex: 1 }}>
-              <Text style={typography.headlineMd}>Snooze reminder</Text>
+              <Text style={typography.headlineMd}>Remind me again</Text>
               <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
                 {reminderTitle
-                  ? `${reminderTitle} · Postpones alert without changing recurrence`
+                  ? `${reminderTitle} · Starts timer from now without changing recurrence`
                   : recurrenceNote}
               </Text>
             </View>
             <IconButton
               icon="close"
               onPress={onClose}
-              accessibilityLabel="Close snooze sheet"
+              accessibilityLabel="Close remind again sheet"
               size={36}
             />
           </View>
 
           <Text style={[typography.labelMd, { marginBottom: spacing.sm }]}>
-            Choose snooze duration
+            Remind me again in
           </Text>
 
           <View style={styles.grid}>
@@ -257,8 +257,10 @@ export function SnoozeSheet({
           <Button
             label={
               isSubmitting
-                ? 'Snoozing…'
-                : `Snooze for ${selectedLabel}`
+                ? 'Scheduling…'
+                : selectedKey === 'custom'
+                  ? 'Remind me at custom time'
+                  : `Remind me in ${selectedLabel}`
             }
             icon="snooze"
             variant="primary"

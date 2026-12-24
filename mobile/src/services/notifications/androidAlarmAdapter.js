@@ -123,15 +123,15 @@ export async function scheduleAndroidFullScreenAlarm({
     ? [
         {
           title: 'Acknowledge',
-          pressAction: { id: actionIds.ACKNOWLEDGE ?? 'ACKNOWLEDGE', launchActivity: 'default' },
+          pressAction: { id: actionIds.ACKNOWLEDGE ?? 'ACKNOWLEDGE' },
         },
         {
-          title: 'Snooze 15m',
-          pressAction: { id: actionIds.SNOOZE_15M ?? 'SNOOZE_15M', launchActivity: 'default' },
+          title: 'Remind in 15m',
+          pressAction: { id: actionIds.SNOOZE_15M ?? 'SNOOZE_15M' },
         },
         {
           title: 'Complete',
-          pressAction: { id: actionIds.COMPLETE ?? 'COMPLETE', launchActivity: 'default' },
+          pressAction: { id: actionIds.COMPLETE ?? 'COMPLETE' },
         },
       ]
     : undefined;
@@ -192,24 +192,42 @@ export async function getInitialAndroidAlarmNotification() {
   return loaded.notifee.getInitialNotification();
 }
 
+export async function dismissAndroidDisplayedNotification(notificationId) {
+  const loaded = loadNotifee();
+  if (!loaded || !notificationId) {
+    return;
+  }
+  const rawId = stripNotifeePrefix(notificationId);
+  await loaded.notifee.cancelDisplayedNotification(rawId).catch(() => {});
+}
+
 export function subscribeAndroidAlarmEvents(onAlarmEvent) {
   const loaded = loadNotifee();
   if (!loaded) {
     return () => {};
   }
   const { notifee, EventType } = loaded;
-  return notifee.onForegroundEvent(({ type, detail }) => {
+
+  const handleDetail = async ({ type, detail }) => {
     if (
       type === EventType.PRESS ||
       type === EventType.ACTION_PRESS ||
       type === EventType.DELIVERED
     ) {
-      onAlarmEvent({
+      const actionId = detail?.pressAction?.id ?? 'default';
+      const notificationId = detail?.notification?.id ?? null;
+      await onAlarmEvent({
         eventType: type,
-        actionId: detail?.pressAction?.id ?? 'default',
+        actionId,
         reminderId: detail?.notification?.data?.reminderId ?? null,
-        notificationId: detail?.notification?.id ?? null,
+        notificationId,
       });
+      if (type === EventType.ACTION_PRESS && notificationId) {
+        await notifee.cancelDisplayedNotification(notificationId).catch(() => {});
+      }
     }
-  });
+  };
+
+  notifee.onBackgroundEvent(handleDetail);
+  return notifee.onForegroundEvent(handleDetail);
 }

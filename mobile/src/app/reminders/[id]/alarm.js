@@ -316,7 +316,7 @@ export default function ReminderAlarmScreen() {
             </View>
 
             <Button
-              label={`Snooze ${defaultSnoozeMinutes === 60 ? '1 hour' : `${defaultSnoozeMinutes} min`}`}
+              label={`Remind in ${defaultSnoozeMinutes === 60 ? '1 hour' : `${defaultSnoozeMinutes} min`}`}
               icon="snooze"
               variant="outlined"
               size="lg"

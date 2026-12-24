@@ -33,7 +33,7 @@ const EVENT_META = {
     tone: 'warning',
   },
   [NOTIFICATION_EVENT_TYPES.SNOOZED]: {
-    title: 'Reminder snoozed',
+    title: 'Remind again scheduled',
     icon: 'snooze',
     tone: 'secondary',
   },
@@ -222,7 +222,7 @@ export default function NotificationHistoryScreen() {
             <EmptyState
               icon="history"
               title="No notification events yet"
-              body="Scheduled alerts, acknowledgments, snoozes, and any scheduling failures will appear here."
+              body="Scheduled alerts, acknowledgments, postponed alerts, and any scheduling failures will appear here."
             />
           }
         />

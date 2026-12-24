@@ -131,17 +131,17 @@ export async function configureForegroundHandler({ playSound = true } = {}) {
     {
       identifier: NOTIFICATION_ACTION_IDS.ACKNOWLEDGE,
       buttonTitle: 'Acknowledge',
-      options: { opensAppToForeground: true },
+      options: { opensAppToForeground: false },
     },
     {
       identifier: NOTIFICATION_ACTION_IDS.SNOOZE_15M,
-      buttonTitle: 'Snooze 15m',
-      options: { opensAppToForeground: true },
+      buttonTitle: 'Remind in 15m',
+      options: { opensAppToForeground: false },
     },
     {
       identifier: NOTIFICATION_ACTION_IDS.COMPLETE,
       buttonTitle: 'Complete',
-      options: { opensAppToForeground: true },
+      options: { opensAppToForeground: false },
     },
   ]);
 }
@@ -231,6 +231,17 @@ export async function cancel(deviceNotificationId) {
   await Notifications.cancelScheduledNotificationAsync(deviceNotificationId);
 }
 
+export async function dismissNotification(notificationId) {
+  if (!notificationId) {
+    return;
+  }
+  if (isNotifeeNotificationId(notificationId)) {
+    await cancelAndroidFullScreenAlarm(notificationId);
+    return;
+  }
+  await Notifications.dismissNotificationAsync(notificationId).catch(() => {});
+}
+
 export async function listPending() {
   const expoPending = await Notifications.getAllScheduledNotificationsAsync();
   if (!isFullScreenAlarmSupported()) {
@@ -262,6 +273,7 @@ export const expoNotificationAdapter = {
   requestPermission,
   scheduleOneTime,
   cancel,
+  dismissNotification,
   listPending,
   addReceivedListener,
   addResponseListener,

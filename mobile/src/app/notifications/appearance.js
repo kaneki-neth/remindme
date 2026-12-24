@@ -311,7 +311,7 @@ export default function NotificationAppearanceScreen() {
                     <Text
                       style={[typography.labelSm, { color: colors.onSurface }]}
                     >
-                      Snooze 15m
+                      Remind in 15m
                     </Text>
                   </View>
                   <View
@@ -411,7 +411,7 @@ export default function NotificationAppearanceScreen() {
           <Card tone="low" style={{ gap: spacing.sm }}>
             <ToggleRow
               title="Quick action buttons"
-              subtitle="Include Acknowledge, Snooze 15m, and Complete buttons on alerts"
+              subtitle="Include Acknowledge, Remind in 15m, and Complete buttons on alerts"
               value={showActions}
               onValueChange={handleToggleActions}
             />

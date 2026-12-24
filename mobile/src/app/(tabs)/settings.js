@@ -359,9 +359,9 @@ export default function SettingsScreen() {
             style={styles.settingRow}
           >
             <View style={{ flex: 1 }}>
-              <Text style={typography.labelLg}>Default snooze duration</Text>
+              <Text style={typography.labelLg}>Default remind-again delay</Text>
               <Text style={[typography.bodySm, { marginTop: 2 }]}>
-                Applied when tapping Snooze
+                Applied when tapping Remind again
               </Text>
             </View>
             <Badge
