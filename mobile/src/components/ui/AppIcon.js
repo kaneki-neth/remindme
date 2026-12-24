@@ -43,6 +43,10 @@ const ICON_MAP = {
   sync: 'sync',
   remove: 'remove',
   event_repeat: 'event-repeat',
+  volume_up: 'volume-up',
+  volume_off: 'volume-off',
+  play_arrow: 'play-arrow',
+  music_note: 'music-note',
 };
 
 export function AppIcon({ name, size = 20, color, style }) {

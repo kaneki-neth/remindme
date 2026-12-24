@@ -44,6 +44,10 @@ import {
 } from '../../features/profile/localProfile';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import {
+  playSoundPreview,
+  stopSoundPreview,
+} from '../../services/notifications/soundPreview';
+import {
   getDefaultSnoozeMinutesPreference,
   setDefaultSnoozeMinutesPreference,
   THEME_MODES,
@@ -72,6 +76,7 @@ export default function SettingsScreen() {
     NOTIFICATION_PRESENTATION_STYLES.PRIVATE
   );
   const [soundMode, setSoundMode] = useState(NOTIFICATION_SOUND_MODES.DEFAULT);
+  const [showSoundPicker, setShowSoundPicker] = useState(false);
   const [vibrate, setVibrate] = useState(true);
   const [defaultSnooze, setDefaultSnooze] = useState(15);
   const [showSnoozePicker, setShowSnoozePicker] = useState(false);
@@ -119,6 +124,9 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadSettings();
+      return () => {
+        stopSoundPreview();
+      };
     }, [loadSettings])
   );
 
@@ -140,6 +148,14 @@ export default function SettingsScreen() {
     const prev = soundMode;
     setSoundMode(nextMode);
     setError(null);
+    if (
+      nextMode !== NOTIFICATION_SOUND_MODES.DEFAULT &&
+      nextMode !== NOTIFICATION_SOUND_MODES.SILENT
+    ) {
+      playSoundPreview(nextMode).catch(() => {});
+    } else {
+      stopSoundPreview();
+    }
     try {
       const db = getDatabase();
       await setNotificationSoundPreference(db, nextMode);
@@ -396,21 +412,117 @@ export default function SettingsScreen() {
             style={[styles.divider, { backgroundColor: colors.outlineVariant }]}
           />
 
-          <View style={{ gap: spacing.sm }}>
-            <View>
+          <Pressable
+            onPress={() => setShowSoundPicker((v) => !v)}
+            style={styles.settingRow}
+          >
+            <View style={{ flex: 1 }}>
               <Text style={typography.labelLg}>Notification sound</Text>
               <Text style={[typography.bodySm, { marginTop: 2 }]}>
-                {soundMode === NOTIFICATION_SOUND_MODES.SILENT
-                  ? 'Visual alerts only (no notification sound)'
-                  : 'Uses your device default notification tone'}
+                {NOTIFICATION_SOUND_OPTIONS.find((o) => o.value === soundMode)
+                  ?.description ?? 'Uses your device default notification tone'}
               </Text>
             </View>
-            <SegmentedControl
-              options={NOTIFICATION_SOUND_OPTIONS}
-              value={soundMode}
-              onChange={handleChangeSoundMode}
+            <Badge
+              label={
+                NOTIFICATION_SOUND_OPTIONS.find((o) => o.value === soundMode)
+                  ?.label ?? 'Default'
+              }
+              tone="secondary"
             />
-          </View>
+          </Pressable>
+
+          {showSoundPicker ? (
+            <View style={{ gap: 8 }}>
+              {NOTIFICATION_SOUND_OPTIONS.map((opt) => {
+                const selected = soundMode === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => handleChangeSoundMode(opt.value)}
+                    style={[
+                      styles.soundOptionRow,
+                      {
+                        backgroundColor: selected
+                          ? colors.primaryContainer
+                          : colors.surfaceContainer,
+                        borderColor: selected
+                          ? colors.primary
+                          : colors.outlineVariant,
+                        borderRadius: radii.md,
+                      },
+                    ]}
+                  >
+                    <AppIcon
+                      name={
+                        opt.value === NOTIFICATION_SOUND_MODES.SILENT
+                          ? 'volume_off'
+                          : opt.isCustom
+                            ? 'music_note'
+                            : 'volume_up'
+                      }
+                      size={18}
+                      color={
+                        selected
+                          ? colors.onPrimaryContainer
+                          : colors.onSurfaceVariant
+                      }
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          typography.labelLg,
+                          {
+                            color: selected
+                              ? colors.onPrimaryContainer
+                              : colors.onSurface,
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                      <Text
+                        style={[
+                          typography.bodySm,
+                          {
+                            color: selected
+                              ? colors.onPrimaryContainer
+                              : colors.onSurfaceVariant,
+                          },
+                        ]}
+                      >
+                        {opt.description}
+                      </Text>
+                    </View>
+                    {opt.isCustom ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          playSoundPreview(opt.value).catch(() => {});
+                        }}
+                        hitSlop={8}
+                        accessibilityLabel={`Preview ${opt.label}`}
+                        style={[
+                          styles.previewBtn,
+                          {
+                            backgroundColor: colors.surfaceContainerLowest,
+                            borderColor: colors.outlineVariant,
+                            borderRadius: radii.pill,
+                          },
+                        ]}
+                      >
+                        <AppIcon
+                          name="play_arrow"
+                          size={18}
+                          color={colors.primary}
+                        />
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
 
           <ToggleRow
             title="Vibration"
@@ -420,8 +532,9 @@ export default function SettingsScreen() {
           />
 
           <Text style={typography.bodySm}>
-            Device silent mode, Do Not Disturb, or OS notification settings can
-            override app sound preferences.
+            Built-in custom tones require an EAS build (not Expo Go). To use a
+            custom ringtone or song on Android, pick it inside System settings →
+            Notifications → Reminders.
           </Text>
         </Card>
 
@@ -569,5 +682,20 @@ const styles = StyleSheet.create({
   healthBtnRow: {
     flexDirection: 'row',
     gap: 10,
+  },
+  soundOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  previewBtn: {
+    width: 32,
+    height: 32,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

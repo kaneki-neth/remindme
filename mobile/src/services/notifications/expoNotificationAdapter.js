@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {
   ANDROID_CHANNEL_IDS,
+  CUSTOM_SOUND_DEFINITIONS,
   NOTIFICATION_SOUND_MODES,
   resolveAndroidChannelId,
   resolveNotificationSoundValue,
@@ -95,6 +96,28 @@ export async function configureForegroundHandler({ playSound = true } = {}) {
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
       }
     );
+
+    for (const custom of CUSTOM_SOUND_DEFINITIONS) {
+      await Notifications.setNotificationChannelAsync(custom.channelId, {
+        name: `Reminders (${custom.label})`,
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: custom.filename,
+        enableVibrate: true,
+        vibrationPattern: [0, 250, 250, 250],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      });
+
+      await Notifications.setNotificationChannelAsync(
+        custom.noVibrateChannelId,
+        {
+          name: `Reminders (${custom.label}, no vibration)`,
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: custom.filename,
+          enableVibrate: false,
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+        }
+      );
+    }
   }
 
   await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY_ID, [
