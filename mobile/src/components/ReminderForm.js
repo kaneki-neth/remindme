@@ -28,6 +28,7 @@ import { formatDueDateTime } from '../utils/datetime';
 export function ReminderForm({
   initialValues = {},
   categories = [],
+  tasks = [],
   submitLabel = 'Save Reminder',
   isSubmitting = false,
   errors = {},
@@ -40,6 +41,7 @@ export function ReminderForm({
     initialValues.priority ?? REMINDER_PRIORITIES.NORMAL
   );
   const [categoryId, setCategoryId] = useState(initialValues.categoryId ?? null);
+  const [taskId, setTaskId] = useState(initialValues.taskId ?? null);
   const [dueDate, setDueDate] = useState(
     initialValues.dueAtUtc ? new Date(initialValues.dueAtUtc) : null
   );
@@ -161,6 +163,7 @@ export function ReminderForm({
       description,
       priority,
       categoryId,
+      taskId,
       dueAtUtc: dueDate ? dueDate.toISOString() : null,
       recurrence,
       repeatConfig,
@@ -255,6 +258,36 @@ export function ReminderForm({
           })}
         </View>
       </View>
+
+      {tasks.length > 0 ? (
+        <View style={styles.field}>
+          <Text style={styles.label}>Linked Task (optional)</Text>
+          <View style={styles.chipRow}>
+            <Pressable
+              style={[styles.chip, taskId === null && styles.chipSelected]}
+              onPress={() => setTaskId(null)}
+            >
+              <Text style={[styles.chipText, taskId === null && styles.chipTextSelected]}>
+                None
+              </Text>
+            </Pressable>
+            {tasks.map((task) => {
+              const selected = taskId === task.id;
+              return (
+                <Pressable
+                  key={task.id}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                  onPress={() => setTaskId(task.id)}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                    {task.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.field}>
         <Text style={styles.label}>Due date & time (optional)</Text>

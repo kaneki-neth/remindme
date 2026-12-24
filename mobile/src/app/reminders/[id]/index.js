@@ -404,6 +404,17 @@ export default function ReminderDetailScreen() {
           <Text style={styles.metaValue}>{reminder.categoryName ?? 'None'}</Text>
         </View>
 
+        {reminder.taskId && reminder.taskTitle ? (
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>Linked task</Text>
+            <Pressable onPress={() => router.push(`/tasks/${reminder.taskId}`)}>
+              <Text style={[styles.metaValue, { color: colors.primary }]}>
+                {reminder.taskTitle}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>Due</Text>
           <Text style={styles.metaValue}>{formatDueDateTime(reminder.dueAtUtc)}</Text>

@@ -20,6 +20,7 @@ describe('validateReminderInput', () => {
       description: 'Due before Friday',
       priority: 'normal',
       categoryId: null,
+      taskId: null,
       dueAtUtc: '2026-12-25T08:00:00.000Z',
       timezoneId: 'Asia/Manila',
     });

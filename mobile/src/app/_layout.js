@@ -132,6 +132,9 @@ export default function RootLayout() {
         <Stack.Screen name="reminders/new" options={{ title: 'New Reminder' }} />
         <Stack.Screen name="reminders/[id]/index" options={{ title: 'Reminder Details' }} />
         <Stack.Screen name="reminders/[id]/edit" options={{ title: 'Edit Reminder' }} />
+        <Stack.Screen name="tasks/new" options={{ title: 'New Task' }} />
+        <Stack.Screen name="tasks/[id]/index" options={{ title: 'Task Details' }} />
+        <Stack.Screen name="tasks/[id]/edit" options={{ title: 'Edit Task' }} />
       </Stack>
     </SafeAreaProvider>
   );

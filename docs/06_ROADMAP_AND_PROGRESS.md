@@ -209,8 +209,8 @@ Update this table only after work has been reviewed.
 | 2 – Reminder CRUD | DONE | Approved | Migration 002, 7 default categories, CRUD screens + datetimepicker, 21 Jest tests passing (`fd19c4a`) |
 | 3 – Basic notifications | DONE | Approved | Migration 003, `expo-notifications` adapter, privacy-safe default, 30 Jest tests passing (`1f17299`) |
 | 4 – Actions and snooze | DONE | Approved | Migration 004, `REMINDER_ACTIONS`, snooze presets + custom, Completed filter, 38 Jest tests passing (`0d04503`) |
-| 5 – Recurrence | READY FOR REVIEW | Pending | Migration 005, fixed & completion-based recurrence, repeat-until, occurrence history, rolling reconciliation, 53 Jest tests passing |
-| 6 – Tasks and dashboard | NOT STARTED | Pending | |
+| 5 – Recurrence | DONE | Approved | Migration 005, fixed & completion-based recurrence, repeat-until, occurrence history, rolling reconciliation, 53 Jest tests passing |
+| 6 – Tasks and dashboard | READY FOR REVIEW | Pending | Migration 006 (`tasks` + `reminders.task_id`), task CRUD & transitions, Dashboard tab with filters, 63 Jest tests passing |
 | 7 – Reliability | NOT STARTED | Pending | |
 | 8 – Accounts/backend | NOT STARTED | Pending | |
 | 9 – Cloud sync | NOT STARTED | Pending | |

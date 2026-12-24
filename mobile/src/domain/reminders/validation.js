@@ -49,6 +49,15 @@ export function validateReminderInput(input = {}) {
     }
   }
 
+  let taskId = null;
+  if (input.taskId !== null && input.taskId !== undefined && input.taskId !== '') {
+    if (typeof input.taskId !== 'string') {
+      errors.taskId = 'Task identifier must be a string.';
+    } else {
+      taskId = input.taskId.trim();
+    }
+  }
+
   const dueAtUtc = toUtcIsoString(input.dueAtUtc);
   if (dueAtUtc === undefined) {
     errors.dueAtUtc = 'Due date/time is invalid.';
@@ -74,6 +83,7 @@ export function validateReminderInput(input = {}) {
           description: normalizedDescription,
           priority,
           categoryId,
+          taskId,
           dueAtUtc,
           timezoneId,
         }

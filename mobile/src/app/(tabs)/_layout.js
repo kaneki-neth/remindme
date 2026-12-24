@@ -19,10 +19,24 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
+        name="dashboard"
+        options={{
+          title: 'Dashboard',
+          tabBarLabel: 'Dashboard',
+        }}
+      />
+      <Tabs.Screen
         name="index"
         options={{
           title: 'Reminders',
           tabBarLabel: 'Reminders',
+        }}
+      />
+      <Tabs.Screen
+        name="tasks"
+        options={{
+          title: 'Tasks',
+          tabBarLabel: 'Tasks',
         }}
       />
       <Tabs.Screen

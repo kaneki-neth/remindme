@@ -3,11 +3,13 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReminderForm } from '../../../components/ReminderForm';
 import { getDatabase } from '../../../database/client';
+import { OPEN_TASK_STATUSES } from '../../../domain/tasks/constants';
 import { updateReminder, ValidationError } from '../../../features/reminders/useCases';
 import { listCategories } from '../../../repositories/categoryRepository';
 import { getRecurrenceRuleForReminder } from '../../../repositories/recurrenceRuleRepository';
 import { getReminderById } from '../../../repositories/reminderRepository';
 import { getPrimaryScheduleForReminder } from '../../../repositories/scheduleRepository';
+import { listTasks } from '../../../repositories/taskRepository';
 import { colors, spacing } from '../../../theme';
 
 export default function EditReminderScreen() {
@@ -18,6 +20,7 @@ export default function EditReminderScreen() {
   const [recurrence, setRecurrence] = useState(null);
   const [repeatConfig, setRepeatConfig] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [tasks, setTasks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [errors, setErrors] = useState({});
@@ -35,9 +38,10 @@ export default function EditReminderScreen() {
 
       try {
         const db = getDatabase();
-        const [record, categoryRows, rule, schedule] = await Promise.all([
+        const [record, categoryRows, taskRows, rule, schedule] = await Promise.all([
           getReminderById(db, reminderId),
           listCategories(db),
+          listTasks(db, { statuses: OPEN_TASK_STATUSES }),
           getRecurrenceRuleForReminder(db, reminderId),
           getPrimaryScheduleForReminder(db, reminderId),
         ]);
@@ -51,6 +55,7 @@ export default function EditReminderScreen() {
           setRecurrence(rule);
           setRepeatConfig(schedule);
           setCategories(categoryRows);
+          setTasks(taskRows);
         }
       } catch (err) {
         if (active) {
@@ -114,6 +119,7 @@ export default function EditReminderScreen() {
         repeatConfig,
       }}
       categories={categories}
+      tasks={tasks}
       submitLabel="Save Changes"
       isSubmitting={isSubmitting}
       errors={errors}

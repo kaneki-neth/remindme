@@ -3,6 +3,7 @@ import { migration002 } from './002_reminders_and_categories';
 import { migration003 } from './003_notification_schedules_and_events';
 import { migration004 } from './004_occurrences_and_snoozes';
 import { migration005 } from './005_recurrence_and_repeat_rules';
+import { migration006 } from './006_tasks_and_reminder_link';
 
 /**
  * Ordered list of database migrations.
@@ -14,4 +15,5 @@ export const MIGRATIONS = [
   migration003,
   migration004,
   migration005,
+  migration006,
 ];
