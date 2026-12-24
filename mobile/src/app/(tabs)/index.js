@@ -19,6 +19,7 @@ import {
 } from '../../components/ui';
 import { getDatabase } from '../../database/client';
 import { buildDashboardSections } from '../../domain/dashboard/buckets';
+import { isUpcomingActiveSnooze } from '../../domain/notifications/snooze';
 import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
 import {
   acknowledgeReminder,
@@ -110,6 +111,7 @@ export default function DashboardScreen() {
           getLocalProfile(db),
         ]);
 
+      const now = new Date();
       const activeReminders = reminderRows.filter((r) => r.status === 'active');
       const entries = await Promise.all(
         activeReminders.map(async (r) => {
@@ -117,12 +119,14 @@ export default function DashboardScreen() {
             getLatestOccurrenceForReminder(db, r.id),
             getLatestActiveSnooze(db, r.id),
           ]);
+          const hasUpcomingSnooze = isUpcomingActiveSnooze(snooze, now);
           return [
             r.id,
             {
               isAcknowledged:
                 occ?.status === OCCURRENCE_STATUSES.ACKNOWLEDGED,
-              isSnoozed: Boolean(snooze),
+              isSnoozed: hasUpcomingSnooze,
+              snoozedUntilUtc: hasUpcomingSnooze ? snooze.snoozedUntilUtc : null,
             },
           ];
         })
@@ -151,17 +155,51 @@ export default function DashboardScreen() {
     [reminders, tasks]
   );
 
+  const activeAlertReminders = useMemo(() => {
+    const allOpen = [
+      ...sections.overdue,
+      ...sections.today,
+      ...sections.upcoming,
+    ].filter(
+      (item) => item.itemType === 'reminder' && statusMap[item.id]?.isSnoozed
+    );
+
+    return allOpen.sort((a, b) => {
+      const aMs = statusMap[a.id]?.snoozedUntilUtc
+        ? new Date(statusMap[a.id].snoozedUntilUtc).getTime()
+        : Number.POSITIVE_INFINITY;
+      const bMs = statusMap[b.id]?.snoozedUntilUtc
+        ? new Date(statusMap[b.id].snoozedUntilUtc).getTime()
+        : Number.POSITIVE_INFINITY;
+      return aMs - bMs;
+    });
+  }, [sections.overdue, sections.today, sections.upcoming, statusMap]);
+
+  const activeAlertIds = useMemo(
+    () => new Set(activeAlertReminders.map((item) => item.id)),
+    [activeAlertReminders]
+  );
+
   const overdueReminders = useMemo(
-    () => sections.overdue.filter((item) => item.itemType === 'reminder'),
-    [sections.overdue]
+    () =>
+      sections.overdue.filter(
+        (item) => item.itemType === 'reminder' && !activeAlertIds.has(item.id)
+      ),
+    [sections.overdue, activeAlertIds]
   );
   const todayReminders = useMemo(
-    () => sections.today.filter((item) => item.itemType === 'reminder'),
-    [sections.today]
+    () =>
+      sections.today.filter(
+        (item) => item.itemType === 'reminder' && !activeAlertIds.has(item.id)
+      ),
+    [sections.today, activeAlertIds]
   );
   const upcomingReminders = useMemo(
-    () => sections.upcoming.filter((item) => item.itemType === 'reminder'),
-    [sections.upcoming]
+    () =>
+      sections.upcoming.filter(
+        (item) => item.itemType === 'reminder' && !activeAlertIds.has(item.id)
+      ),
+    [sections.upcoming, activeAlertIds]
   );
   const completedReminders = useMemo(
     () => sections.recentlyCompleted.filter((item) => item.itemType === 'reminder'),
@@ -240,19 +278,34 @@ export default function DashboardScreen() {
             label="Overdue"
             count={overdueReminders.length}
             tone="error"
-            onPress={() => router.push('/(tabs)/reminders')}
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/reminders',
+                params: { filter: 'overdue' },
+              })
+            }
           />
           <KpiCard
             label="Due today"
             count={todayReminders.length}
             tone="primary"
-            onPress={() => router.push('/(tabs)/reminders')}
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/reminders',
+                params: { filter: 'today' },
+              })
+            }
           />
           <KpiCard
-            label="Upcoming"
-            count={upcomingReminders.length}
+            label="Active alerts"
+            count={activeAlertReminders.length}
             tone="neutral"
-            onPress={() => router.push('/(tabs)/calendar')}
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/reminders',
+                params: { filter: 'active_alerts' },
+              })
+            }
           />
         </View>
 
@@ -288,6 +341,48 @@ export default function DashboardScreen() {
           </View>
         ) : (
           <>
+            {activeAlertReminders.length > 0 ? (
+              <View>
+                <SectionHeader
+                  title="Active reminders"
+                  icon="notifications_active"
+                  iconColor={colors.primary}
+                  titleColor={colors.primary}
+                  rightText="View all"
+                  onRightPress={() =>
+                    router.push({
+                      pathname: '/(tabs)/reminders',
+                      params: { filter: 'active_alerts' },
+                    })
+                  }
+                />
+                <View style={styles.cardList}>
+                  {activeAlertReminders.map((item) => {
+                    const meta = statusMap[item.id] ?? {};
+                    const isOverdue = Boolean(
+                      item.dueAtUtc &&
+                        new Date(item.dueAtUtc).getTime() < Date.now()
+                    );
+                    return (
+                      <ReminderCard
+                        key={item.id}
+                        reminder={item}
+                        isOverdue={isOverdue}
+                        isAcknowledged={meta.isAcknowledged}
+                        isSnoozed={meta.isSnoozed}
+                        snoozedUntilUtc={meta.snoozedUntilUtc}
+                        showActions
+                        onPress={() => router.push(`/reminders/${item.id}`)}
+                        onAcknowledge={() => handleAcknowledge(item.id)}
+                        onSnooze={() => setSnoozeTarget(item)}
+                        onComplete={() => handleComplete(item.id)}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             {overdueReminders.length > 0 ? (
               <View>
                 <SectionHeader
@@ -307,6 +402,7 @@ export default function DashboardScreen() {
                         isOverdue
                         isAcknowledged={meta.isAcknowledged}
                         isSnoozed={meta.isSnoozed}
+                        snoozedUntilUtc={meta.snoozedUntilUtc}
                         showActions
                         onPress={() => router.push(`/reminders/${item.id}`)}
                         onAcknowledge={() => handleAcknowledge(item.id)}

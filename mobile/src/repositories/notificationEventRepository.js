@@ -87,3 +87,7 @@ export async function listRecentNotificationEvents(db, { limit = 50 } = {}) {
   );
   return rows.map(mapEventRow);
 }
+
+export async function clearNotificationEvents(db) {
+  await db.runAsync('DELETE FROM notification_events;');
+}

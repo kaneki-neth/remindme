@@ -21,7 +21,10 @@ import {
 } from '../../../components/ui';
 import { getDatabase } from '../../../database/client';
 import { formatRepeatSummary } from '../../../domain/notifications/repeatPlanner';
-import { SNOOZE_PRESETS } from '../../../domain/notifications/snooze';
+import {
+  isUpcomingActiveSnooze,
+  SNOOZE_PRESETS,
+} from '../../../domain/notifications/snooze';
 import { formatRecurrenceSummary } from '../../../domain/recurrence/calculator';
 import {
   PRIORITY_LABELS,
@@ -56,8 +59,7 @@ import { getLatestActiveSnooze } from '../../../repositories/snoozeRepository';
 import { getDefaultSnoozeMinutesPreference, useTheme } from '../../../theme';
 import {
   formatDueDateTime,
-  formatShortDate,
-  formatTimeOnly,
+  formatEventTimestamp,
   isSameLocalDay,
 } from '../../../utils/datetime';
 
@@ -135,7 +137,7 @@ export default function ReminderDetailScreen() {
       setOccurrence(latestOccurrence);
       setOccurrenceHistory(history);
       setEvents(recentEvents);
-      setActiveSnooze(snooze);
+      setActiveSnooze(isUpcomingActiveSnooze(snooze) ? snooze : null);
       setDefaultSnoozeMinutes(defaultSnooze);
       if (!record) {
         setError('Reminder not found.');
@@ -587,7 +589,7 @@ export default function ReminderDetailScreen() {
                     {item.label}
                   </Text>
                   <Text style={typography.monoSm}>
-                    {formatShortDate(item.time)}, {formatTimeOnly(item.time, { hour12: false })}
+                    {formatEventTimestamp(item.time)}
                   </Text>
                 </View>
               ))

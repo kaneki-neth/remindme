@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
 import {
@@ -19,6 +19,7 @@ import {
   ScreenHeader,
 } from '../../components/ui';
 import { getDatabase } from '../../database/client';
+import { isUpcomingActiveSnooze } from '../../domain/notifications/snooze';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
 import { listCategories } from '../../repositories/categoryRepository';
@@ -30,6 +31,7 @@ import { isSameLocalDay } from '../../utils/datetime';
 
 const STATE_FILTERS = [
   { key: 'all', label: 'All' },
+  { key: 'active_alerts', label: 'Active alerts' },
   { key: 'overdue', label: 'Overdue' },
   { key: 'today', label: 'Today' },
   { key: 'acknowledged', label: 'Acknowledged' },
@@ -37,9 +39,17 @@ const STATE_FILTERS = [
   { key: REMINDER_STATUSES.ARCHIVED, label: 'Archived' },
 ];
 
+const VALID_FILTER_KEYS = new Set(STATE_FILTERS.map((f) => f.key));
+
 export default function RemindersScreen() {
   const { colors, typography, radii, spacing } = useTheme();
-  const [stateFilter, setStateFilter] = useState('all');
+  const { filter } = useLocalSearchParams();
+  const requestedFilter = Array.isArray(filter) ? filter[0] : filter;
+  const [stateFilter, setStateFilter] = useState(
+    requestedFilter && VALID_FILTER_KEYS.has(requestedFilter)
+      ? requestedFilter
+      : 'all'
+  );
   const [categoryId, setCategoryId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [reminders, setReminders] = useState([]);
@@ -47,6 +57,12 @@ export default function RemindersScreen() {
   const [statusMap, setStatusMap] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (requestedFilter && VALID_FILTER_KEYS.has(requestedFilter)) {
+      setStateFilter(requestedFilter);
+    }
+  }, [requestedFilter]);
 
   const loadData = useCallback(async () => {
     setError(null);
@@ -58,6 +74,7 @@ export default function RemindersScreen() {
         listCategories(db),
       ]);
 
+      const nowSnapshot = new Date();
       const activeRows = allRows.filter(
         (r) => r.status === REMINDER_STATUSES.ACTIVE
       );
@@ -67,11 +84,13 @@ export default function RemindersScreen() {
             getLatestOccurrenceForReminder(db, r.id),
             getLatestActiveSnooze(db, r.id),
           ]);
+          const hasUpcomingSnooze = isUpcomingActiveSnooze(snooze, nowSnapshot);
           return [
             r.id,
             {
               isAcknowledged: occ?.status === OCCURRENCE_STATUSES.ACKNOWLEDGED,
-              isSnoozed: Boolean(snooze),
+              isSnoozed: hasUpcomingSnooze,
+              snoozedUntilUtc: hasUpcomingSnooze ? snooze.snoozedUntilUtc : null,
             },
           ];
         })
@@ -97,27 +116,38 @@ export default function RemindersScreen() {
 
   const counts = useMemo(() => {
     const active = reminders.filter((r) => r.status === REMINDER_STATUSES.ACTIVE);
+    const activeAlerts = active.filter((r) => statusMap[r.id]?.isSnoozed);
     const overdue = active.filter(
-      (r) => r.dueAtUtc && new Date(r.dueAtUtc).getTime() < now.getTime()
+      (r) =>
+        !statusMap[r.id]?.isSnoozed &&
+        r.dueAtUtc &&
+        new Date(r.dueAtUtc).getTime() < now.getTime()
     );
-    return { active: active.length, overdue: overdue.length };
-  }, [reminders, now]);
+    return {
+      active: active.length,
+      activeAlerts: activeAlerts.length,
+      overdue: overdue.length,
+    };
+  }, [reminders, statusMap, now]);
 
   const filteredReminders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return reminders.filter((r) => {
+    const matched = reminders.filter((r) => {
       if (stateFilter === REMINDER_STATUSES.COMPLETED) {
         if (r.status !== REMINDER_STATUSES.COMPLETED) return false;
       } else if (stateFilter === REMINDER_STATUSES.ARCHIVED) {
         if (r.status !== REMINDER_STATUSES.ARCHIVED) return false;
       } else {
         if (r.status !== REMINDER_STATUSES.ACTIVE) return false;
+        const meta = statusMap[r.id] ?? {};
         const isOverdue = Boolean(
-          r.dueAtUtc && new Date(r.dueAtUtc).getTime() < now.getTime()
+          !meta.isSnoozed &&
+            r.dueAtUtc &&
+            new Date(r.dueAtUtc).getTime() < now.getTime()
         );
         const isToday = Boolean(r.dueAtUtc && isSameLocalDay(r.dueAtUtc, now));
-        const meta = statusMap[r.id] ?? {};
 
+        if (stateFilter === 'active_alerts' && !meta.isSnoozed) return false;
         if (stateFilter === 'overdue' && !isOverdue) return false;
         if (stateFilter === 'today' && !isToday) return false;
         if (stateFilter === 'acknowledged' && !meta.isAcknowledged) return false;
@@ -134,7 +164,26 @@ export default function RemindersScreen() {
 
       return true;
     });
+
+    if (stateFilter === 'active_alerts') {
+      return [...matched].sort((a, b) => {
+        const aMs = statusMap[a.id]?.snoozedUntilUtc
+          ? new Date(statusMap[a.id].snoozedUntilUtc).getTime()
+          : Number.POSITIVE_INFINITY;
+        const bMs = statusMap[b.id]?.snoozedUntilUtc
+          ? new Date(statusMap[b.id].snoozedUntilUtc).getTime()
+          : Number.POSITIVE_INFINITY;
+        return aMs - bMs;
+      });
+    }
+
+    return matched;
   }, [reminders, stateFilter, categoryId, searchQuery, statusMap, now]);
+
+  const headerSubtitle =
+    counts.activeAlerts > 0
+      ? `${counts.active} active · ${counts.activeAlerts} reminding · ${counts.overdue} overdue`
+      : `${counts.active} active · ${counts.overdue} overdue`;
 
   return (
     <SafeAreaView
@@ -143,7 +192,7 @@ export default function RemindersScreen() {
     >
       <ScreenHeader
         title="Reminders"
-        subtitle={`${counts.active} active · ${counts.overdue} overdue`}
+        subtitle={headerSubtitle}
         rightElement={
           <Button
             label="Add"
@@ -189,7 +238,11 @@ export default function RemindersScreen() {
           {STATE_FILTERS.map((f) => (
             <Chip
               key={f.key}
-              label={f.label}
+              label={
+                f.key === 'active_alerts' && counts.activeAlerts > 0
+                  ? `${f.label} (${counts.activeAlerts})`
+                  : f.label
+              }
               selected={stateFilter === f.key}
               onPress={() => setStateFilter(f.key)}
             />
@@ -259,18 +312,29 @@ export default function RemindersScreen() {
                 isOverdue={isOverdue}
                 isAcknowledged={meta.isAcknowledged}
                 isSnoozed={meta.isSnoozed}
+                snoozedUntilUtc={meta.snoozedUntilUtc}
                 onPress={() => router.push(`/reminders/${item.id}`)}
               />
             );
           }}
           ListEmptyComponent={
             <EmptyState
-              icon="notifications"
-              title="No matching reminders"
+              icon={
+                stateFilter === 'active_alerts'
+                  ? 'notifications_active'
+                  : 'notifications'
+              }
+              title={
+                stateFilter === 'active_alerts'
+                  ? 'No active remind-again alerts'
+                  : 'No matching reminders'
+              }
               body={
-                searchQuery || categoryId || stateFilter !== 'all'
-                  ? 'Try clearing your search or filter chips.'
-                  : 'Create a reminder to store it locally on this device. Works 100% offline.'
+                stateFilter === 'active_alerts'
+                  ? 'When you set a reminder to Remind me again, your scheduled follow-up will appear here.'
+                  : searchQuery || categoryId || stateFilter !== 'all'
+                    ? 'Try clearing your search or filter chips.'
+                    : 'Create a reminder to store it locally on this device. Works 100% offline.'
               }
               actionLabel={stateFilter === 'all' ? 'Create reminder' : undefined}
               onAction={

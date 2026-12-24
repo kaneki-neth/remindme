@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -10,21 +12,34 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AppIcon,
+  Badge,
+  Button,
   Card,
+  Chip,
   EmptyState,
   ScreenHeader,
 } from '../../components/ui';
 import { getDatabase } from '../../database/client';
 import {
+  collapseNotificationEventBursts,
+  filterNotificationEvents,
+  formatNotificationEventDetails,
+  NOTIFICATION_HISTORY_FILTERS,
+} from '../../domain/notifications/history';
+import {
+  clearNotificationEvents,
   listRecentNotificationEvents,
   NOTIFICATION_EVENT_TYPES,
 } from '../../repositories/notificationEventRepository';
 import { useTheme } from '../../theme';
-import {
-  formatShortDate,
-  formatTimeOnly,
-  isSameLocalDay,
-} from '../../utils/datetime';
+import { formatEventTimestamp } from '../../utils/datetime';
+
+const FILTER_OPTIONS = [
+  { key: NOTIFICATION_HISTORY_FILTERS.ALL, label: 'All' },
+  { key: NOTIFICATION_HISTORY_FILTERS.ACTIONS, label: 'Actions' },
+  { key: NOTIFICATION_HISTORY_FILTERS.SCHEDULED, label: 'Scheduled' },
+  { key: NOTIFICATION_HISTORY_FILTERS.ERRORS, label: 'Errors' },
+];
 
 const EVENT_META = {
   [NOTIFICATION_EVENT_TYPES.ACKNOWLEDGED]: {
@@ -67,6 +82,9 @@ const EVENT_META = {
 export default function NotificationHistoryScreen() {
   const { colors, typography, radii, spacing } = useTheme();
   const [events, setEvents] = useState([]);
+  const [activeFilter, setActiveFilter] = useState(
+    NOTIFICATION_HISTORY_FILTERS.ALL
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -75,7 +93,7 @@ export default function NotificationHistoryScreen() {
     setIsLoading(true);
     try {
       const rows = await listRecentNotificationEvents(getDatabase(), {
-        limit: 60,
+        limit: 120,
       });
       setEvents(rows);
     } catch (err) {
@@ -92,6 +110,39 @@ export default function NotificationHistoryScreen() {
       loadEvents();
     }, [loadEvents])
   );
+
+  const now = useMemo(() => new Date(), [events]);
+
+  const displayedEvents = useMemo(() => {
+    const collapsed = collapseNotificationEventBursts(events);
+    return filterNotificationEvents(collapsed, activeFilter);
+  }, [events, activeFilter]);
+
+  const handleClearHistory = () => {
+    Alert.alert(
+      'Clear notification history?',
+      'This removes past notification logs from this device. Active reminders and scheduled alerts are not affected.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await clearNotificationEvents(getDatabase());
+              setEvents([]);
+            } catch (err) {
+              setError(
+                err instanceof Error
+                  ? err.message
+                  : 'Unable to clear notification log.'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const getToneColors = (tone) => {
     switch (tone) {
@@ -123,7 +174,40 @@ export default function NotificationHistoryScreen() {
         leftIcon="arrow_back"
         onLeftPress={() => router.back()}
         bordered
+        rightElement={
+          events.length > 0 ? (
+            <Button
+              label="Clear"
+              variant="outlined"
+              size="sm"
+              onPress={handleClearHistory}
+            />
+          ) : null
+        }
       />
+
+      <View
+        style={{
+          paddingHorizontal: spacing.lg,
+          paddingTop: spacing.sm,
+          paddingBottom: spacing.xs,
+        }}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+        >
+          {FILTER_OPTIONS.map((opt) => (
+            <Chip
+              key={opt.key}
+              label={opt.label}
+              selected={activeFilter === opt.key}
+              onPress={() => setActiveFilter(opt.key)}
+            />
+          ))}
+        </ScrollView>
+      </View>
 
       {isLoading ? (
         <View style={styles.centered}>
@@ -131,18 +215,19 @@ export default function NotificationHistoryScreen() {
         </View>
       ) : (
         <FlatList
-          data={events}
+          data={displayedEvents}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{
             padding: spacing.lg,
+            paddingTop: spacing.sm,
             gap: spacing.md,
             paddingBottom: spacing.section,
           }}
           ListHeaderComponent={
             <View style={{ marginBottom: spacing.xs }}>
               <Text style={typography.bodySm}>
-                Local log of scheduling events and your actions. OS delivery and
-                read status are not tracked.
+                Local log of scheduling events and your actions. Consecutive
+                system updates are grouped automatically.
               </Text>
               {error ? (
                 <Text
@@ -164,9 +249,11 @@ export default function NotificationHistoryScreen() {
             };
             const toneColors = getToneColors(meta.tone);
             const isError = meta.tone === 'error';
-            const timeLabel = isSameLocalDay(item.occurredAtUtc, new Date())
-              ? formatTimeOnly(item.occurredAtUtc, { hour12: false })
-              : formatShortDate(item.occurredAtUtc);
+            const timeLabel = formatEventTimestamp(item.occurredAtUtc, now);
+            const formattedDetails = formatNotificationEventDetails(
+              item.details,
+              now
+            );
 
             return (
               <Card
@@ -192,25 +279,30 @@ export default function NotificationHistoryScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <View style={styles.topRow}>
-                    <Text
-                      style={[
-                        typography.titleMd,
-                        {
-                          flex: 1,
-                          color: isError ? colors.error : colors.onSurface,
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {meta.title}
-                    </Text>
+                    <View style={styles.titleRow}>
+                      <Text
+                        style={[
+                          typography.titleMd,
+                          {
+                            flexShrink: 1,
+                            color: isError ? colors.error : colors.onSurface,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {meta.title}
+                      </Text>
+                      {item.groupedCount > 1 ? (
+                        <Badge label={`×${item.groupedCount}`} tone="neutral" />
+                      ) : null}
+                    </View>
                     <Text style={typography.monoSm}>{timeLabel}</Text>
                   </View>
                   <Text
                     style={[typography.bodySm, { marginTop: 2 }]}
                     numberOfLines={2}
                   >
-                    {[item.reminderTitle, item.details]
+                    {[item.reminderTitle, formattedDetails]
                       .filter(Boolean)
                       .join(' · ') || 'Local notification event'}
                   </Text>
@@ -221,8 +313,16 @@ export default function NotificationHistoryScreen() {
           ListEmptyComponent={
             <EmptyState
               icon="history"
-              title="No notification events yet"
-              body="Scheduled alerts, acknowledgments, postponed alerts, and any scheduling failures will appear here."
+              title={
+                activeFilter === NOTIFICATION_HISTORY_FILTERS.ALL
+                  ? 'No notification events yet'
+                  : 'No matching notification events'
+              }
+              body={
+                activeFilter === NOTIFICATION_HISTORY_FILTERS.ALL
+                  ? 'Scheduled alerts, acknowledgments, postponed alerts, and any scheduling failures will appear here.'
+                  : 'Try switching to another filter chip above.'
+              }
             />
           }
         />
@@ -240,6 +340,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chipRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
   eventCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -256,5 +360,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  titleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
 });

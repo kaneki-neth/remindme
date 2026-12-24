@@ -15,14 +15,14 @@ function getStatusBadge(reminder, { isOverdue, isAcknowledged, isSnoozed }) {
   if (reminder.status === REMINDER_STATUSES.ARCHIVED) {
     return { label: 'Archived', tone: 'neutral' };
   }
+  if (isSnoozed) {
+    return { label: 'Remind again', tone: 'secondary' };
+  }
   if (isOverdue) {
     return { label: 'Overdue', tone: 'error' };
   }
   if (isAcknowledged) {
     return { label: 'Acknowledged', tone: 'warning' };
-  }
-  if (isSnoozed) {
-    return { label: 'Remind again', tone: 'secondary' };
   }
   if (reminder.priority === REMINDER_PRIORITIES.URGENT) {
     return { label: 'Urgent', tone: 'error' };
@@ -42,6 +42,7 @@ export function ReminderCard({
   isOverdue = false,
   isAcknowledged = false,
   isSnoozed = false,
+  snoozedUntilUtc = null,
   subtitleNote = null,
   showActions = false,
   onAcknowledge,
@@ -83,9 +84,12 @@ export function ReminderCard({
           backgroundColor: isCompleted
             ? colors.surfaceContainer
             : colors.surfaceContainerLow,
-          borderColor: isOverdue && !isCompleted
-            ? colors.error
-            : colors.outlineVariant,
+          borderColor:
+            isSnoozed && !isCompleted
+              ? colors.primary
+              : isOverdue && !isCompleted
+                ? colors.error
+                : colors.outlineVariant,
           borderRadius: radii.lg,
           padding: spacing.lg,
           opacity: pressed ? 0.88 : 1,
@@ -122,6 +126,18 @@ export function ReminderCard({
       <Text style={[typography.bodySm, { marginTop: 4 }]} numberOfLines={2}>
         {metaParts.join(' · ')}
       </Text>
+
+      {isSnoozed && snoozedUntilUtc && !isCompleted ? (
+        <View style={styles.snoozeRow}>
+          <AppIcon name="snooze" size={14} color={colors.primary} />
+          <Text
+            style={[typography.bodySm, { color: colors.primary, fontWeight: '500' }]}
+            numberOfLines={1}
+          >
+            Reminding again {formatRelativeDueLabel(snoozedUntilUtc)}
+          </Text>
+        </View>
+      ) : null}
 
       {subtitleNote ? (
         <Text
@@ -199,6 +215,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
     flex: 1,
+  },
+  snoozeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
   },
   divider: {
     height: 1,

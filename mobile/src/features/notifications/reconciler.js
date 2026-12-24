@@ -51,6 +51,8 @@ async function logEvent(
 
 async function cancelTrackedNotifications(db, trackedRows, adapter, reason, nowUtc) {
   let cancelledCount = 0;
+  const countsByReminder = new Map();
+
   for (const row of trackedRows) {
     if (row.deviceNotificationId) {
       try {
@@ -65,16 +67,33 @@ async function cancelTrackedNotifications(db, trackedRows, adapter, reason, nowU
       SCHEDULED_NOTIFICATION_STATUSES.CANCELLED,
       nowUtc
     );
-    await logEvent(db, {
-      reminderId: row.reminderId,
-      scheduleId: row.scheduleId,
-      deviceNotificationId: row.deviceNotificationId,
-      eventType: NOTIFICATION_EVENT_TYPES.CANCELLED,
-      details: reason,
-      nowUtc,
-    });
+
+    const existing = countsByReminder.get(row.reminderId);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      countsByReminder.set(row.reminderId, {
+        reminderId: row.reminderId,
+        scheduleId: row.scheduleId,
+        deviceNotificationId: row.deviceNotificationId,
+        count: 1,
+      });
+    }
     cancelledCount += 1;
   }
+
+  for (const entry of countsByReminder.values()) {
+    await logEvent(db, {
+      reminderId: entry.reminderId,
+      scheduleId: entry.scheduleId,
+      deviceNotificationId: entry.count === 1 ? entry.deviceNotificationId : null,
+      eventType: NOTIFICATION_EVENT_TYPES.CANCELLED,
+      details:
+        entry.count > 1 ? `Cancelled ${entry.count} scheduled alerts (${reason})` : reason,
+      nowUtc,
+    });
+  }
+
   return cancelledCount;
 }
 

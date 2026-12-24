@@ -1,5 +1,6 @@
 import {
   calculateSnoozeTarget,
+  isUpcomingActiveSnooze,
   SNOOZE_PRESETS,
 } from '../../src/domain/notifications/snooze';
 
@@ -48,5 +49,34 @@ describe('calculateSnoozeTarget', () => {
     const invalid = calculateSnoozeTarget({ preset: 'unknown', now });
     expect(invalid.isValid).toBe(false);
     expect(invalid.error).toBeDefined();
+  });
+});
+
+describe('isUpcomingActiveSnooze', () => {
+  const now = new Date('2026-12-20T10:00:00.000Z');
+
+  test('returns true only for active snoozes scheduled in the future', () => {
+    expect(
+      isUpcomingActiveSnooze(
+        { status: 'active', snoozedUntilUtc: '2026-12-20T10:15:00.000Z' },
+        now
+      )
+    ).toBe(true);
+
+    expect(
+      isUpcomingActiveSnooze(
+        { status: 'active', snoozedUntilUtc: '2026-12-20T09:45:00.000Z' },
+        now
+      )
+    ).toBe(false);
+
+    expect(
+      isUpcomingActiveSnooze(
+        { status: 'cancelled', snoozedUntilUtc: '2026-12-20T10:15:00.000Z' },
+        now
+      )
+    ).toBe(false);
+
+    expect(isUpcomingActiveSnooze(null, now)).toBe(false);
   });
 });

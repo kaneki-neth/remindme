@@ -84,3 +84,15 @@ export function calculateSnoozeTarget({ preset, customDate, now = new Date() } =
     snoozedUntilUtc: targetDate.toISOString(),
   };
 }
+
+/**
+ * Returns true when a snooze record is active and scheduled to fire in the future.
+ */
+export function isUpcomingActiveSnooze(snooze, now = new Date()) {
+  if (!snooze || snooze.status !== 'active' || !snooze.snoozedUntilUtc) {
+    return false;
+  }
+  const targetMs = new Date(snooze.snoozedUntilUtc).getTime();
+  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  return !Number.isNaN(targetMs) && !Number.isNaN(nowMs) && targetMs > nowMs;
+}
