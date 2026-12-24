@@ -23,13 +23,27 @@ import {
 import { FiraCode_500Medium } from '@expo-google-fonts/fira-code';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { getDatabase, initializeDatabase } from '../database/client';
-import { handleNotificationResponse } from '../features/notifications/actions';
+import {
+  acknowledgeReminder,
+  completeReminder,
+  handleNotificationResponse,
+  snoozeReminder,
+} from '../features/notifications/actions';
 import { runReliabilityCheckAndReconcile } from '../features/notifications/reliability';
-import { getNotificationSoundSettings } from '../features/notifications/scheduler';
+import {
+  getNotificationFullScreenAlarmPreference,
+  getNotificationSoundSettings,
+} from '../features/notifications/scheduler';
 import { NOTIFICATION_SOUND_MODES } from '../domain/notifications/sound';
+import { SNOOZE_PRESETS } from '../domain/notifications/snooze';
+import {
+  getInitialAndroidAlarmNotification,
+  subscribeAndroidAlarmEvents,
+} from '../services/notifications/androidAlarmAdapter';
 import {
   configureForegroundHandler,
   expoNotificationAdapter,
+  NOTIFICATION_ACTION_IDS,
 } from '../services/notifications/expoNotificationAdapter';
 import {
   colors as defaultColors,
@@ -56,6 +70,10 @@ function ThemedRootStack() {
         <Stack.Screen name="reminders/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reminders/[id]/index" />
         <Stack.Screen name="reminders/[id]/edit" options={{ presentation: 'modal' }} />
+        <Stack.Screen
+          name="reminders/[id]/alarm"
+          options={{ presentation: 'fullScreenModal' }}
+        />
         <Stack.Screen name="tasks/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="tasks/[id]/index" />
         <Stack.Screen name="tasks/[id]/edit" options={{ presentation: 'modal' }} />
@@ -125,13 +143,51 @@ export default function RootLayout() {
         return;
       }
       try {
-        const result = await handleNotificationResponse(getDatabase(), response);
+        const db = getDatabase();
+        const result = await handleNotificationResponse(db, response);
         expoNotificationAdapter.clearLastNotificationResponse();
         if (result.handled && result.reminderId) {
-          router.push(`/reminders/${result.reminderId}`);
+          const isDefaultTap =
+            response.actionIdentifier === NOTIFICATION_ACTION_IDS.DEFAULT;
+          const alarmEnabled =
+            await getNotificationFullScreenAlarmPreference(db).catch(() => false);
+          if (isDefaultTap && alarmEnabled) {
+            router.push(`/reminders/${result.reminderId}/alarm`);
+          } else {
+            router.push(`/reminders/${result.reminderId}`);
+          }
         }
       } catch {
         // Avoid crashing root layout if a stale notification references a deleted reminder.
+      }
+    };
+
+    const handleAndroidAlarm = async ({ actionId, reminderId }) => {
+      if (!reminderId) {
+        return;
+      }
+      try {
+        const db = getDatabase();
+        if (actionId === NOTIFICATION_ACTION_IDS.ACKNOWLEDGE) {
+          await acknowledgeReminder(db, reminderId);
+          router.push(`/reminders/${reminderId}`);
+          return;
+        }
+        if (actionId === NOTIFICATION_ACTION_IDS.SNOOZE_15M) {
+          await snoozeReminder(db, reminderId, {
+            preset: SNOOZE_PRESETS.FIFTEEN_MINUTES,
+          });
+          router.push(`/reminders/${reminderId}`);
+          return;
+        }
+        if (actionId === NOTIFICATION_ACTION_IDS.COMPLETE) {
+          await completeReminder(db, reminderId);
+          router.push(`/reminders/${reminderId}`);
+          return;
+        }
+        router.push(`/reminders/${reminderId}/alarm`);
+      } catch {
+        // Ignore stale alarm notification events.
       }
     };
 
@@ -140,7 +196,35 @@ export default function RootLayout() {
       processResponse(initialResponse);
     }
 
+    getInitialAndroidAlarmNotification()
+      .then((initialAlarm) => {
+        const reminderId = initialAlarm?.notification?.data?.reminderId;
+        if (reminderId) {
+          handleAndroidAlarm({
+            actionId: initialAlarm?.pressAction?.id ?? 'default',
+            reminderId,
+          });
+        }
+      })
+      .catch(() => {});
+
+    const receivedSubscription = expoNotificationAdapter.addReceivedListener(
+      async (notification) => {
+        const reminderId = notification?.request?.content?.data?.reminderId;
+        if (!reminderId) {
+          return;
+        }
+        const alarmEnabled = await getNotificationFullScreenAlarmPreference(
+          getDatabase()
+        ).catch(() => false);
+        if (alarmEnabled) {
+          router.push(`/reminders/${reminderId}/alarm`);
+        }
+      }
+    );
+
     const subscription = expoNotificationAdapter.addResponseListener(processResponse);
+    const unsubscribeAndroidAlarm = subscribeAndroidAlarmEvents(handleAndroidAlarm);
 
     runReliabilityCheckAndReconcile(getDatabase()).catch(() => {
       // Reliability check failures should not block app startup.
@@ -155,7 +239,9 @@ export default function RootLayout() {
     });
 
     return () => {
+      receivedSubscription.remove();
       subscription.remove();
+      unsubscribeAndroidAlarm();
       appStateSubscription.remove();
     };
   }, [status]);

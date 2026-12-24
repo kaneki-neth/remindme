@@ -22,14 +22,22 @@ export function stopSoundPreview() {
   }
 }
 
-export async function playSoundPreview(soundMode) {
-  const asset = SOUND_ASSETS[soundMode];
+export async function playSoundPreview(soundMode, { loop = false } = {}) {
+  const asset =
+    SOUND_ASSETS[soundMode] ??
+    (loop && soundMode !== NOTIFICATION_SOUND_MODES.SILENT
+      ? SOUND_ASSETS[NOTIFICATION_SOUND_MODES.WARM_CHIME]
+      : null);
+
   if (!asset) {
     return false;
   }
 
   stopSoundPreview();
   const player = createAudioPlayer(asset);
+  if (loop) {
+    player.loop = true;
+  }
   activePlayer = player;
   player.play();
   return true;

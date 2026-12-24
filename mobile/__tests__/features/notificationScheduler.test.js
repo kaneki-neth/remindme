@@ -203,6 +203,7 @@ describe('notification scheduler', () => {
       soundMode: 'default',
       vibrate: true,
       showActions: true,
+      fullScreenAlarm: false,
     });
     expect(schedule.schedulingStatus).toBe(SCHEDULING_STATUSES.SCHEDULED);
     expect(schedule.deviceNotificationId).toBe('os-notif-1');

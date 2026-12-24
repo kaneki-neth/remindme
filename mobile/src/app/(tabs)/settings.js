@@ -31,9 +31,11 @@ import {
   NOTIFICATION_SOUND_OPTIONS,
 } from '../../domain/notifications/sound';
 import {
+  getNotificationFullScreenAlarmPreference,
   getNotificationPresentationSettings,
   getNotificationShowDetailsPreference,
   getNotificationSoundSettings,
+  setNotificationFullScreenAlarmPreference,
   setNotificationShowDetailsPreference,
   setNotificationSoundPreference,
   setNotificationVibratePreference,
@@ -78,6 +80,7 @@ export default function SettingsScreen() {
   const [soundMode, setSoundMode] = useState(NOTIFICATION_SOUND_MODES.DEFAULT);
   const [showSoundPicker, setShowSoundPicker] = useState(false);
   const [vibrate, setVibrate] = useState(true);
+  const [fullScreenAlarm, setFullScreenAlarm] = useState(false);
   const [defaultSnooze, setDefaultSnooze] = useState(15);
   const [showSnoozePicker, setShowSnoozePicker] = useState(false);
   const [permission, setPermission] = useState({
@@ -111,6 +114,7 @@ export default function SettingsScreen() {
       setProfile(localProfile);
       setShowDetails(showDetailsPref);
       setPresentationStyle(presentationSettings.presentationStyle);
+      setFullScreenAlarm(Boolean(presentationSettings.fullScreenAlarm));
       setSoundMode(soundSettings.soundMode);
       setVibrate(soundSettings.vibrate);
       setDefaultSnooze(snoozePref);
@@ -188,6 +192,23 @@ export default function SettingsScreen() {
         err instanceof Error
           ? err.message
           : 'Unable to save vibration setting.'
+      );
+    }
+  };
+
+  const handleToggleFullScreenAlarm = async (nextEnabled) => {
+    setFullScreenAlarm(nextEnabled);
+    setError(null);
+    try {
+      const db = getDatabase();
+      await setNotificationFullScreenAlarmPreference(db, nextEnabled);
+      await runReliabilityCheckAndReconcile(db).catch(() => {});
+    } catch (err) {
+      setFullScreenAlarm(!nextEnabled);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save full-screen alarm setting.'
       );
     }
   };
@@ -530,6 +551,24 @@ export default function SettingsScreen() {
             value={vibrate}
             onValueChange={handleToggleVibrate}
           />
+
+          <View
+            style={[styles.divider, { backgroundColor: colors.outlineVariant }]}
+          />
+
+          <ToggleRow
+            title="Full-screen alarm alerts"
+            subtitle="Android: wake lock screen with full-screen alarm (EAS build). iOS: banner alert opening alarm screen on tap."
+            value={fullScreenAlarm}
+            onValueChange={handleToggleFullScreenAlarm}
+          />
+
+          {fullScreenAlarm ? (
+            <Text style={typography.bodySm}>
+              Android 14+ requires “Full-screen notifications” permission in
+              System settings. iOS always shows a lock-screen banner first.
+            </Text>
+          ) : null}
 
           <Text style={typography.bodySm}>
             Built-in custom tones require an EAS build (not Expo Go). To use a

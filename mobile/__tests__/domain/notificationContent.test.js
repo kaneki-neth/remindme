@@ -7,10 +7,17 @@ import {
   NOTIFICATION_PRESENTATION_STYLES,
 } from '../../src/domain/notifications/content';
 import {
+  getNotificationFullScreenAlarmPreference,
   getNotificationPresentationSettings,
+  setNotificationFullScreenAlarmPreference,
   setNotificationPresentationStylePreference,
   setNotificationShowActionsPreference,
 } from '../../src/features/notifications/scheduler';
+import {
+  isNotifeeNotificationId,
+  NOTIFEE_ID_PREFIX,
+  stripNotifeePrefix,
+} from '../../src/services/notifications/androidAlarmAdapter';
 
 function createMetaDb() {
   const store = new Map();
@@ -108,6 +115,7 @@ describe('buildNotificationContent', () => {
       presentationStyle: NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
       showDetails: false,
       showActions: true,
+      fullScreenAlarm: false,
     });
 
     await setNotificationPresentationStylePreference(
@@ -115,11 +123,22 @@ describe('buildNotificationContent', () => {
       NOTIFICATION_PRESENTATION_STYLES.COMPACT
     );
     await setNotificationShowActionsPreference(db, false);
+    await setNotificationFullScreenAlarmPreference(db, true);
 
+    expect(await getNotificationFullScreenAlarmPreference(db)).toBe(true);
     expect(await getNotificationPresentationSettings(db)).toEqual({
       presentationStyle: NOTIFICATION_PRESENTATION_STYLES.COMPACT,
       showDetails: true,
       showActions: false,
+      fullScreenAlarm: true,
     });
+  });
+
+  test('identifies and strips Notifee prefixed notification IDs', () => {
+    const prefixed = `${NOTIFEE_ID_PREFIX}alarm-123`;
+    expect(isNotifeeNotificationId(prefixed)).toBe(true);
+    expect(stripNotifeePrefix(prefixed)).toBe('alarm-123');
+    expect(isNotifeeNotificationId('expo-id-1')).toBe(false);
+    expect(stripNotifeePrefix('expo-id-1')).toBe('expo-id-1');
   });
 });

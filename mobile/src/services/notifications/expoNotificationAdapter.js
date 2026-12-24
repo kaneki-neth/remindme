@@ -7,6 +7,13 @@ import {
   resolveAndroidChannelId,
   resolveNotificationSoundValue,
 } from '../../domain/notifications/sound';
+import {
+  cancelAndroidFullScreenAlarm,
+  isFullScreenAlarmSupported,
+  isNotifeeNotificationId,
+  listPendingAndroidAlarms,
+  scheduleAndroidFullScreenAlarm,
+} from './androidAlarmAdapter';
 
 export const ANDROID_REMINDERS_CHANNEL_ID = ANDROID_CHANNEL_IDS.DEFAULT;
 export const REMINDER_CATEGORY_ID = 'REMINDER_ACTIONS';
@@ -158,7 +165,25 @@ export async function scheduleOneTime({
   soundMode = NOTIFICATION_SOUND_MODES.DEFAULT,
   vibrate = true,
   showActions = true,
+  fullScreenAlarm = false,
 }) {
+  if (
+    Platform.OS === 'android' &&
+    fullScreenAlarm &&
+    isFullScreenAlarmSupported()
+  ) {
+    return scheduleAndroidFullScreenAlarm({
+      triggerDate,
+      title,
+      body,
+      data,
+      soundMode,
+      vibrate,
+      showActions,
+      actionIds: NOTIFICATION_ACTION_IDS,
+    });
+  }
+
   const channelId = resolveAndroidChannelId({ soundMode, vibrate });
   const sound = resolveNotificationSoundValue({ soundMode });
 
@@ -199,11 +224,24 @@ export async function cancel(deviceNotificationId) {
   if (!deviceNotificationId) {
     return;
   }
+  if (isNotifeeNotificationId(deviceNotificationId)) {
+    await cancelAndroidFullScreenAlarm(deviceNotificationId);
+    return;
+  }
   await Notifications.cancelScheduledNotificationAsync(deviceNotificationId);
 }
 
 export async function listPending() {
-  return Notifications.getAllScheduledNotificationsAsync();
+  const expoPending = await Notifications.getAllScheduledNotificationsAsync();
+  if (!isFullScreenAlarmSupported()) {
+    return expoPending;
+  }
+  const alarmPending = await listPendingAndroidAlarms().catch(() => []);
+  return [...expoPending, ...alarmPending];
+}
+
+export function addReceivedListener(listener) {
+  return Notifications.addNotificationReceivedListener(listener);
 }
 
 export function addResponseListener(listener) {
@@ -225,6 +263,7 @@ export const expoNotificationAdapter = {
   scheduleOneTime,
   cancel,
   listPending,
+  addReceivedListener,
   addResponseListener,
   getLastNotificationResponse,
   clearLastNotificationResponse,

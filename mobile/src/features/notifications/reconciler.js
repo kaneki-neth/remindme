@@ -308,6 +308,7 @@ export async function reconcileReminderNotifications(
         soundMode: soundSettings.soundMode,
         vibrate: soundSettings.vibrate,
         showActions: presentation.showActions,
+        fullScreenAlarm: presentation.fullScreenAlarm,
       });
 
       if (!firstDeviceId) {
@@ -568,6 +569,7 @@ export async function reconcileAllSchedules(
         soundMode: soundSettings.soundMode,
         vibrate: soundSettings.vibrate,
         showActions: presentation.showActions,
+        fullScreenAlarm: presentation.fullScreenAlarm,
       });
 
       await insertScheduledNotification(db, {

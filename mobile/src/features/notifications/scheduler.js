@@ -33,6 +33,7 @@ import { generateUuid } from '../../utils/uuid';
 export const SHOW_DETAILS_META_KEY = 'notification_show_details';
 export const PRESENTATION_STYLE_META_KEY = 'notification_presentation_style';
 export const SHOW_ACTIONS_META_KEY = 'notification_show_actions';
+export const FULL_SCREEN_ALARM_META_KEY = 'notification_fullscreen_alarm';
 export const SOUND_MODE_META_KEY = 'notification_sound_mode';
 export const VIBRATE_META_KEY = 'notification_vibrate';
 
@@ -90,16 +91,29 @@ export async function setNotificationShowActionsPreference(db, showActions) {
   return normalized;
 }
 
+export async function getNotificationFullScreenAlarmPreference(db) {
+  const record = await getMeta(db, FULL_SCREEN_ALARM_META_KEY);
+  return record?.value === 'true';
+}
+
+export async function setNotificationFullScreenAlarmPreference(db, enabled) {
+  const normalized = Boolean(enabled);
+  await setMeta(db, FULL_SCREEN_ALARM_META_KEY, normalized ? 'true' : 'false');
+  return normalized;
+}
+
 export async function getNotificationPresentationSettings(db) {
-  const [presentationStyle, showActions] = await Promise.all([
+  const [presentationStyle, showActions, fullScreenAlarm] = await Promise.all([
     getNotificationPresentationStylePreference(db),
     getNotificationShowActionsPreference(db),
+    getNotificationFullScreenAlarmPreference(db),
   ]);
   return {
     presentationStyle,
     showDetails:
       presentationStyle !== NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
     showActions,
+    fullScreenAlarm,
   };
 }
 
@@ -435,6 +449,7 @@ export async function syncOneTimeScheduleForReminder(
       soundMode: soundSettings.soundMode,
       vibrate: soundSettings.vibrate,
       showActions: presentation.showActions,
+      fullScreenAlarm: presentation.fullScreenAlarm,
     });
 
     const scheduled = await upsertOneTimeSchedule(db, reminder, existingSchedule, {

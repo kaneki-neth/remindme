@@ -13,6 +13,10 @@
     },
     "android": {
       "package": "com.remindme",
+      "permissions": [
+        "android.permission.USE_FULL_SCREEN_INTENT",
+        "android.permission.WAKE_LOCK"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -38,7 +42,8 @@
           ]
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "./plugins/withAndroidAlarmFlags"
     ],
     "extra": {
       "router": {

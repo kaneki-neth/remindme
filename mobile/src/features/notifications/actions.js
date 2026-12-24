@@ -375,6 +375,7 @@ export async function snoozeReminder(
       soundMode: soundSettings.soundMode,
       vibrate: soundSettings.vibrate,
       showActions: presentation.showActions,
+      fullScreenAlarm: presentation.fullScreenAlarm,
     });
 
     const snooze = await insertSnoozeRecord(db, {
