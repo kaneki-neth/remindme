@@ -1,5 +1,14 @@
+import {
+  validateRecurrenceInput,
+  validateRepeatConfigInput,
+} from '../../domain/recurrence/validation';
+import { REPEAT_END_CONDITIONS } from '../../domain/recurrence/constants';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import { validateReminderInput } from '../../domain/reminders/validation';
+import {
+  deleteRecurrenceRuleForReminder,
+  upsertRecurrenceRule,
+} from '../../repositories/recurrenceRuleRepository';
 import {
   getReminderById,
   insertReminder,
@@ -7,11 +16,14 @@ import {
   updateReminderRecord,
   updateReminderStatus,
 } from '../../repositories/reminderRepository';
+import { getPrimaryScheduleForReminder } from '../../repositories/scheduleRepository';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { generateUuid } from '../../utils/uuid';
 import { cancelActiveSnoozesForReminder } from '../notifications/actions';
+import { reconcileReminderNotifications } from '../notifications/reconciler';
 import {
   cancelSchedulesForReminder,
+  saveScheduleConfigForReminder,
   syncOneTimeScheduleForReminder,
 } from '../notifications/scheduler';
 
@@ -23,10 +35,37 @@ export class ValidationError extends Error {
   }
 }
 
+async function syncReminderScheduling(db, reminder, repeatConfig, adapter) {
+  if (repeatConfig && repeatConfig.endCondition !== REPEAT_END_CONDITIONS.NONE) {
+    await saveScheduleConfigForReminder(db, reminder, repeatConfig);
+    await reconcileReminderNotifications(db, reminder.id, { adapter });
+    return;
+  }
+
+  if (repeatConfig) {
+    await saveScheduleConfigForReminder(db, reminder, repeatConfig);
+  }
+  await syncOneTimeScheduleForReminder(db, reminder, adapter);
+}
+
 export async function createReminder(db, input, { adapter = expoNotificationAdapter } = {}) {
   const { isValid, errors, normalized } = validateReminderInput(input);
-  if (!isValid) {
-    throw new ValidationError(errors);
+  const recurrenceResult = validateRecurrenceInput(input?.recurrence, {
+    dueAtUtc: normalized?.dueAtUtc ?? null,
+    timezoneId: normalized?.timezoneId ?? null,
+  });
+  const repeatResult = validateRepeatConfigInput(input?.repeatConfig, {
+    dueAtUtc: normalized?.dueAtUtc ?? null,
+  });
+
+  const combinedErrors = {
+    ...errors,
+    ...recurrenceResult.errors,
+    ...repeatResult.errors,
+  };
+
+  if (!isValid || !recurrenceResult.isValid || !repeatResult.isValid) {
+    throw new ValidationError(combinedErrors);
   }
 
   const nowUtc = new Date().toISOString();
@@ -39,7 +78,23 @@ export async function createReminder(db, input, { adapter = expoNotificationAdap
   };
 
   const created = await insertReminder(db, reminder);
-  await syncOneTimeScheduleForReminder(db, created, adapter);
+
+  if (recurrenceResult.normalized) {
+    await upsertRecurrenceRule(db, {
+      id: generateUuid(),
+      reminderId: created.id,
+      ...recurrenceResult.normalized,
+      createdAtUtc: nowUtc,
+      updatedAtUtc: nowUtc,
+    });
+  }
+
+  await syncReminderScheduling(
+    db,
+    created,
+    input?.repeatConfig ? repeatResult.normalized : null,
+    adapter
+  );
   return created;
 }
 
@@ -55,8 +110,22 @@ export async function updateReminder(
   }
 
   const { isValid, errors, normalized } = validateReminderInput(input);
-  if (!isValid) {
-    throw new ValidationError(errors);
+  const recurrenceResult = validateRecurrenceInput(input?.recurrence, {
+    dueAtUtc: normalized?.dueAtUtc ?? null,
+    timezoneId: normalized?.timezoneId ?? null,
+  });
+  const repeatResult = validateRepeatConfigInput(input?.repeatConfig, {
+    dueAtUtc: normalized?.dueAtUtc ?? null,
+  });
+
+  const combinedErrors = {
+    ...errors,
+    ...recurrenceResult.errors,
+    ...repeatResult.errors,
+  };
+
+  if (!isValid || !recurrenceResult.isValid || !repeatResult.isValid) {
+    throw new ValidationError(combinedErrors);
   }
 
   const updatedAtUtc = new Date().toISOString();
@@ -66,7 +135,26 @@ export async function updateReminder(
   });
 
   if (updated) {
-    await syncOneTimeScheduleForReminder(db, updated, adapter);
+    if (input?.recurrence !== undefined) {
+      if (recurrenceResult.normalized) {
+        await upsertRecurrenceRule(db, {
+          id: generateUuid(),
+          reminderId: updated.id,
+          ...recurrenceResult.normalized,
+          createdAtUtc: updatedAtUtc,
+          updatedAtUtc: updatedAtUtc,
+        });
+      } else {
+        await deleteRecurrenceRuleForReminder(db, updated.id);
+      }
+    }
+
+    await syncReminderScheduling(
+      db,
+      updated,
+      input?.repeatConfig !== undefined ? repeatResult.normalized : null,
+      adapter
+    );
   }
 
   return updated;
@@ -91,7 +179,16 @@ export async function unarchiveReminder(db, id, { adapter = expoNotificationAdap
     throw new Error('Reminder not found.');
   }
 
-  await syncOneTimeScheduleForReminder(db, updated, adapter);
+  const existingSchedule =
+    typeof db?.getFirstAsync === 'function'
+      ? await getPrimaryScheduleForReminder(db, updated.id)
+      : null;
+
+  if (existingSchedule && existingSchedule.endCondition !== REPEAT_END_CONDITIONS.NONE) {
+    await reconcileReminderNotifications(db, updated.id, { adapter });
+  } else {
+    await syncOneTimeScheduleForReminder(db, updated, adapter);
+  }
   return updated;
 }
 

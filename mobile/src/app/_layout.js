@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { getDatabase, initializeDatabase } from '../database/client';
 import { handleNotificationResponse } from '../features/notifications/actions';
+import { reconcileAllSchedules } from '../features/notifications/reconciler';
 import {
   configureForegroundHandler,
   expoNotificationAdapter,
@@ -61,8 +69,23 @@ export default function RootLayout() {
     }
 
     const subscription = expoNotificationAdapter.addResponseListener(processResponse);
+
+    // Reconcile rolling schedules on app launch and whenever returning to foreground.
+    reconcileAllSchedules(getDatabase()).catch(() => {
+      // Reconciliation failures should not block app startup.
+    });
+
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        reconcileAllSchedules(getDatabase()).catch(() => {
+          // Best-effort foreground reconciliation.
+        });
+      }
+    });
+
     return () => {
       subscription.remove();
+      appStateSubscription.remove();
     };
   }, [status]);
 

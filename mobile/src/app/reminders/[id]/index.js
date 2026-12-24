@@ -12,7 +12,9 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { getDatabase } from '../../../database/client';
+import { formatRepeatSummary } from '../../../domain/notifications/repeatPlanner';
 import { SNOOZE_PRESET_OPTIONS } from '../../../domain/notifications/snooze';
+import { formatRecurrenceSummary } from '../../../domain/recurrence/calculator';
 import {
   PRIORITY_LABELS,
   REMINDER_STATUSES,
@@ -27,16 +29,20 @@ import {
   completeReminder,
   snoozeReminder,
 } from '../../../features/notifications/actions';
-import { syncOneTimeScheduleForReminder } from '../../../features/notifications/scheduler';
+import { reconcileReminderNotifications } from '../../../features/notifications/reconciler';
 import {
   archiveReminder,
   deleteReminder,
   unarchiveReminder,
 } from '../../../features/reminders/useCases';
-import { getLatestOccurrenceForReminder } from '../../../repositories/occurrenceRepository';
+import {
+  getLatestOccurrenceForReminder,
+  listOccurrencesForReminder,
+} from '../../../repositories/occurrenceRepository';
+import { getRecurrenceRuleForReminder } from '../../../repositories/recurrenceRuleRepository';
 import { getReminderById } from '../../../repositories/reminderRepository';
 import {
-  getPrimaryOneTimeSchedule,
+  getPrimaryScheduleForReminder,
   SCHEDULING_STATUSES,
 } from '../../../repositories/scheduleRepository';
 import { getLatestActiveSnooze } from '../../../repositories/snoozeRepository';
@@ -56,7 +62,9 @@ export default function ReminderDetailScreen() {
 
   const [reminder, setReminder] = useState(null);
   const [schedule, setSchedule] = useState(null);
+  const [recurrenceRule, setRecurrenceRule] = useState(null);
   const [occurrence, setOccurrence] = useState(null);
+  const [occurrenceHistory, setOccurrenceHistory] = useState([]);
   const [activeSnooze, setActiveSnooze] = useState(null);
   const [showSnoozeOptions, setShowSnoozeOptions] = useState(false);
   const [customSnoozeDate, setCustomSnoozeDate] = useState(null);
@@ -76,15 +84,20 @@ export default function ReminderDetailScreen() {
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const [record, primarySchedule, latestOccurrence, snooze] = await Promise.all([
-        getReminderById(db, reminderId),
-        getPrimaryOneTimeSchedule(db, reminderId),
-        getLatestOccurrenceForReminder(db, reminderId),
-        getLatestActiveSnooze(db, reminderId),
-      ]);
+      const [record, primarySchedule, rule, latestOccurrence, history, snooze] =
+        await Promise.all([
+          getReminderById(db, reminderId),
+          getPrimaryScheduleForReminder(db, reminderId),
+          getRecurrenceRuleForReminder(db, reminderId),
+          getLatestOccurrenceForReminder(db, reminderId),
+          listOccurrencesForReminder(db, reminderId, { limit: 10 }),
+          getLatestActiveSnooze(db, reminderId),
+        ]);
       setReminder(record);
       setSchedule(primarySchedule);
+      setRecurrenceRule(rule);
       setOccurrence(latestOccurrence);
+      setOccurrenceHistory(history);
       setActiveSnooze(snooze);
       if (!record) {
         setError('Reminder not found.');
@@ -111,7 +124,13 @@ export default function ReminderDetailScreen() {
     try {
       const db = getDatabase();
       const result = await acknowledgeReminder(db, reminder.id);
+      const [nextSchedule, history] = await Promise.all([
+        getPrimaryScheduleForReminder(db, reminder.id),
+        listOccurrencesForReminder(db, reminder.id, { limit: 10 }),
+      ]);
       setOccurrence(result.occurrence);
+      setSchedule(nextSchedule);
+      setOccurrenceHistory(history);
       setActionMessage(
         result.changed
           ? 'Acknowledged. This reminder remains active until completed.'
@@ -131,16 +150,24 @@ export default function ReminderDetailScreen() {
     try {
       const db = getDatabase();
       const result = await completeReminder(db, reminder.id);
-      const [nextSchedule, nextSnooze] = await Promise.all([
-        getPrimaryOneTimeSchedule(db, reminder.id),
+      const [nextSchedule, nextSnooze, history] = await Promise.all([
+        getPrimaryScheduleForReminder(db, reminder.id),
         getLatestActiveSnooze(db, reminder.id),
+        listOccurrencesForReminder(db, reminder.id, { limit: 10 }),
       ]);
       setReminder(result.reminder);
-      setOccurrence(result.occurrence);
+      setOccurrence(result.nextOccurrence ?? result.occurrence);
       setSchedule(nextSchedule);
       setActiveSnooze(nextSnooze);
+      setOccurrenceHistory(history);
       setShowSnoozeOptions(false);
-      setActionMessage('Marked completed and cancelled pending notifications.');
+      setActionMessage(
+        result.nextOccurrence
+          ? `Occurrence completed. Next occurrence scheduled for ${formatDueDateTime(
+              result.nextOccurrence.scheduledForUtc
+            )}.`
+          : 'Marked completed and cancelled pending notifications.'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to complete reminder.');
     }
@@ -227,7 +254,10 @@ export default function ReminderDetailScreen() {
     setError(null);
     try {
       const db = getDatabase();
-      const nextSchedule = await syncOneTimeScheduleForReminder(db, reminder);
+      const { schedule: nextSchedule } = await reconcileReminderNotifications(
+        db,
+        reminder.id
+      );
       setSchedule(nextSchedule);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reschedule notification.');
@@ -246,7 +276,7 @@ export default function ReminderDetailScreen() {
           ? await unarchiveReminder(db, reminder.id)
           : await archiveReminder(db, reminder.id);
       const [nextSchedule, nextSnooze] = await Promise.all([
-        getPrimaryOneTimeSchedule(db, reminder.id),
+        getPrimaryScheduleForReminder(db, reminder.id),
         getLatestActiveSnooze(db, reminder.id),
       ]);
       setReminder(updated);
@@ -385,6 +415,16 @@ export default function ReminderDetailScreen() {
         </View>
 
         <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>Recurrence</Text>
+          <Text style={styles.metaValue}>{formatRecurrenceSummary(recurrenceRule)}</Text>
+        </View>
+
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>Repeat alerts</Text>
+          <Text style={styles.metaValue}>{formatRepeatSummary(schedule)}</Text>
+        </View>
+
+        <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>Notification</Text>
           <Text style={styles.metaValue}>{scheduleStatusLabel}</Text>
         </View>
@@ -486,6 +526,24 @@ export default function ReminderDetailScreen() {
               ) : null}
             </View>
           ) : null}
+        </View>
+      ) : null}
+
+      {occurrenceHistory.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Occurrence History</Text>
+          {occurrenceHistory.map((item) => (
+            <View key={item.id} style={styles.historyRow}>
+              <Text style={styles.historyDate}>
+                {item.scheduledForUtc
+                  ? formatDueDateTime(item.scheduledForUtc)
+                  : formatDueDateTime(item.createdAtUtc)}
+              </Text>
+              <Text style={styles.historyStatus}>
+                {OCCURRENCE_STATUS_LABELS[item.status] ?? item.status}
+              </Text>
+            </View>
+          ))}
         </View>
       ) : null}
 
@@ -727,5 +785,22 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     color: colors.danger,
+  },
+  historyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  historyDate: {
+    fontSize: 13,
+    color: colors.textPrimary,
+  },
+  historyStatus: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
 });

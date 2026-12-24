@@ -5,7 +5,9 @@ import { ReminderForm } from '../../../components/ReminderForm';
 import { getDatabase } from '../../../database/client';
 import { updateReminder, ValidationError } from '../../../features/reminders/useCases';
 import { listCategories } from '../../../repositories/categoryRepository';
+import { getRecurrenceRuleForReminder } from '../../../repositories/recurrenceRuleRepository';
 import { getReminderById } from '../../../repositories/reminderRepository';
+import { getPrimaryScheduleForReminder } from '../../../repositories/scheduleRepository';
 import { colors, spacing } from '../../../theme';
 
 export default function EditReminderScreen() {
@@ -13,6 +15,8 @@ export default function EditReminderScreen() {
   const reminderId = Array.isArray(id) ? id[0] : id;
 
   const [reminder, setReminder] = useState(null);
+  const [recurrence, setRecurrence] = useState(null);
+  const [repeatConfig, setRepeatConfig] = useState(null);
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -31,9 +35,11 @@ export default function EditReminderScreen() {
 
       try {
         const db = getDatabase();
-        const [record, categoryRows] = await Promise.all([
+        const [record, categoryRows, rule, schedule] = await Promise.all([
           getReminderById(db, reminderId),
           listCategories(db),
+          getRecurrenceRuleForReminder(db, reminderId),
+          getPrimaryScheduleForReminder(db, reminderId),
         ]);
         if (!active) {
           return;
@@ -42,6 +48,8 @@ export default function EditReminderScreen() {
           setLoadError('Reminder not found.');
         } else {
           setReminder(record);
+          setRecurrence(rule);
+          setRepeatConfig(schedule);
           setCategories(categoryRows);
         }
       } catch (err) {
@@ -100,7 +108,11 @@ export default function EditReminderScreen() {
 
   return (
     <ReminderForm
-      initialValues={reminder}
+      initialValues={{
+        ...reminder,
+        recurrence,
+        repeatConfig,
+      }}
       categories={categories}
       submitLabel="Save Changes"
       isSubmitting={isSubmitting}

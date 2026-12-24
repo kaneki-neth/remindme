@@ -30,6 +30,28 @@ export async function getLatestOccurrenceForReminder(db, reminderId) {
   return mapOccurrenceRow(row);
 }
 
+export async function listOccurrencesForReminder(db, reminderId, { limit = 20 } = {}) {
+  const rows = await db.getAllAsync(
+    `SELECT *
+     FROM reminder_occurrences
+     WHERE reminder_id = ?
+     ORDER BY created_at_utc DESC
+     LIMIT ?;`,
+    [reminderId, limit]
+  );
+  return rows.map(mapOccurrenceRow);
+}
+
+export async function countOccurrencesForReminder(db, reminderId) {
+  const row = await db.getFirstAsync(
+    `SELECT COUNT(*) AS total
+     FROM reminder_occurrences
+     WHERE reminder_id = ?;`,
+    [reminderId]
+  );
+  return Number(row?.total ?? 0);
+}
+
 export async function insertOccurrence(db, occurrence) {
   await db.runAsync(
     `INSERT INTO reminder_occurrences (

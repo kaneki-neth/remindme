@@ -9,6 +9,18 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import {
+  COMPLETION_UNIT_OPTIONS,
+  FIXED_FREQUENCY_OPTIONS,
+  INTERVAL_UNITS,
+  RECURRENCE_FREQUENCIES,
+  RECURRENCE_MODE_OPTIONS,
+  RECURRENCE_MODES,
+  REPEAT_END_CONDITION_OPTIONS,
+  REPEAT_END_CONDITIONS,
+  REPEAT_INTERVAL_PRESETS,
+  WEEKDAY_OPTIONS,
+} from '../domain/recurrence/constants';
 import { PRIORITY_OPTIONS, REMINDER_PRIORITIES } from '../domain/reminders/constants';
 import { colors, radii, spacing, typography } from '../theme';
 import { formatDueDateTime } from '../utils/datetime';
@@ -30,6 +42,45 @@ export function ReminderForm({
   const [categoryId, setCategoryId] = useState(initialValues.categoryId ?? null);
   const [dueDate, setDueDate] = useState(
     initialValues.dueAtUtc ? new Date(initialValues.dueAtUtc) : null
+  );
+
+  // Recurrence state
+  const initialRecurrence = initialValues.recurrence ?? null;
+  const [recurrenceMode, setRecurrenceMode] = useState(
+    initialRecurrence?.mode ?? 'none'
+  );
+  const [recurrenceFrequency, setRecurrenceFrequency] = useState(
+    initialRecurrence?.frequency &&
+      initialRecurrence.frequency !== RECURRENCE_FREQUENCIES.INTERVAL
+      ? initialRecurrence.frequency
+      : RECURRENCE_FREQUENCIES.DAILY
+  );
+  const [recurrenceInterval, setRecurrenceInterval] = useState(
+    String(initialRecurrence?.intervalValue ?? 1)
+  );
+  const [recurrenceUnit, setRecurrenceUnit] = useState(
+    initialRecurrence?.intervalUnit ?? INTERVAL_UNITS.DAYS
+  );
+  const [recurrenceWeekdays, setRecurrenceWeekdays] = useState(
+    Array.isArray(initialRecurrence?.weekdays) ? initialRecurrence.weekdays : []
+  );
+  const [recurrenceMaxOccurrences, setRecurrenceMaxOccurrences] = useState(
+    initialRecurrence?.maxOccurrences ? String(initialRecurrence.maxOccurrences) : ''
+  );
+
+  // Repeat-until notification state
+  const initialRepeat = initialValues.repeatConfig ?? null;
+  const [repeatEndCondition, setRepeatEndCondition] = useState(
+    initialRepeat?.endCondition ?? REPEAT_END_CONDITIONS.NONE
+  );
+  const [repeatIntervalValue, setRepeatIntervalValue] = useState(
+    initialRepeat?.intervalValue ?? 15
+  );
+  const [repeatIntervalUnit, setRepeatIntervalUnit] = useState(
+    initialRepeat?.intervalUnit ?? INTERVAL_UNITS.MINUTES
+  );
+  const [repeatMaxCount, setRepeatMaxCount] = useState(
+    String(initialRepeat?.maxOccurrences ?? 3)
   );
 
   // Android uses separate modal pickers for date and time; iOS renders inline/compact.
@@ -65,15 +116,60 @@ export function ReminderForm({
     setPickerMode(null);
   };
 
+  const toggleWeekday = (dayValue) => {
+    setRecurrenceWeekdays((prev) =>
+      prev.includes(dayValue)
+        ? prev.filter((d) => d !== dayValue)
+        : [...prev, dayValue].sort((a, b) => a - b)
+    );
+  };
+
   const handleSubmit = () => {
+    const recurrence =
+      recurrenceMode === 'none'
+        ? null
+        : recurrenceMode === RECURRENCE_MODES.FIXED_SCHEDULE
+          ? {
+              mode: RECURRENCE_MODES.FIXED_SCHEDULE,
+              frequency: recurrenceFrequency,
+              intervalValue: recurrenceInterval,
+              weekdays: recurrenceWeekdays,
+              maxOccurrences: recurrenceMaxOccurrences.trim() || null,
+            }
+          : {
+              mode: RECURRENCE_MODES.COMPLETION_BASED,
+              intervalValue: recurrenceInterval,
+              intervalUnit: recurrenceUnit,
+              maxOccurrences: recurrenceMaxOccurrences.trim() || null,
+            };
+
+    const repeatConfig =
+      repeatEndCondition === REPEAT_END_CONDITIONS.NONE
+        ? { endCondition: REPEAT_END_CONDITIONS.NONE }
+        : {
+            endCondition: repeatEndCondition,
+            intervalValue: repeatIntervalValue,
+            intervalUnit: repeatIntervalUnit,
+            maxOccurrences:
+              repeatEndCondition === REPEAT_END_CONDITIONS.MAX_COUNT
+                ? repeatMaxCount.trim()
+                : null,
+          };
+
     onSubmit({
       title,
       description,
       priority,
       categoryId,
       dueAtUtc: dueDate ? dueDate.toISOString() : null,
+      recurrence,
+      repeatConfig,
     });
   };
+
+  const selectedRepeatOption = REPEAT_END_CONDITION_OPTIONS.find(
+    (o) => o.value === repeatEndCondition
+  );
 
   return (
     <ScrollView
@@ -216,6 +312,238 @@ export function ReminderForm({
         ) : null}
 
         {errors.dueAtUtc ? <Text style={styles.errorText}>{errors.dueAtUtc}</Text> : null}
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>Recurrence</Text>
+        <View style={styles.chipRow}>
+          {RECURRENCE_MODE_OPTIONS.map((option) => {
+            const selected = recurrenceMode === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                style={[styles.chip, selected && styles.chipSelected]}
+                onPress={() => setRecurrenceMode(option.value)}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {recurrenceMode === RECURRENCE_MODES.FIXED_SCHEDULE ? (
+          <View style={styles.subCard}>
+            <Text style={styles.subLabel}>Frequency</Text>
+            <View style={styles.chipRow}>
+              {FIXED_FREQUENCY_OPTIONS.map((option) => {
+                const selected = recurrenceFrequency === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={[styles.chip, selected && styles.chipSelected]}
+                    onPress={() => setRecurrenceFrequency(option.value)}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {recurrenceFrequency === RECURRENCE_FREQUENCIES.WEEKLY ? (
+              <View style={styles.subField}>
+                <Text style={styles.subLabel}>Weekdays</Text>
+                <View style={styles.chipRow}>
+                  {WEEKDAY_OPTIONS.map((day) => {
+                    const selected = recurrenceWeekdays.includes(day.value);
+                    return (
+                      <Pressable
+                        key={day.value}
+                        style={[styles.smallChip, selected && styles.chipSelected]}
+                        onPress={() => toggleWeekday(day.value)}
+                      >
+                        <Text
+                          style={[
+                            styles.smallChipText,
+                            selected && styles.chipTextSelected,
+                          ]}
+                        >
+                          {day.shortLabel}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            <View style={styles.inlineRow}>
+              <View style={styles.inlineField}>
+                <Text style={styles.subLabel}>Every (interval)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={recurrenceInterval}
+                  onChangeText={setRecurrenceInterval}
+                  keyboardType="number-pad"
+                  placeholder="1"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+              <View style={styles.inlineField}>
+                <Text style={styles.subLabel}>Max occurrences (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={recurrenceMaxOccurrences}
+                  onChangeText={setRecurrenceMaxOccurrences}
+                  keyboardType="number-pad"
+                  placeholder="Unlimited"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {recurrenceMode === RECURRENCE_MODES.COMPLETION_BASED ? (
+          <View style={styles.subCard}>
+            <Text style={styles.helperText}>
+              Schedules the next occurrence after you complete the current one.
+            </Text>
+            <View style={styles.inlineRow}>
+              <View style={styles.inlineField}>
+                <Text style={styles.subLabel}>Repeat every</Text>
+                <TextInput
+                  style={styles.input}
+                  value={recurrenceInterval}
+                  onChangeText={setRecurrenceInterval}
+                  keyboardType="number-pad"
+                  placeholder="7"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+              <View style={styles.inlineField}>
+                <Text style={styles.subLabel}>Max occurrences (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={recurrenceMaxOccurrences}
+                  onChangeText={setRecurrenceMaxOccurrences}
+                  keyboardType="number-pad"
+                  placeholder="Unlimited"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+            </View>
+            <View style={styles.chipRow}>
+              {COMPLETION_UNIT_OPTIONS.map((unit) => {
+                const selected = recurrenceUnit === unit.value;
+                return (
+                  <Pressable
+                    key={unit.value}
+                    style={[styles.chip, selected && styles.chipSelected]}
+                    onPress={() => setRecurrenceUnit(unit.value)}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                      {unit.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        {errors.recurrence ? (
+          <Text style={styles.errorText}>{errors.recurrence}</Text>
+        ) : null}
+        {errors.recurrenceInterval ? (
+          <Text style={styles.errorText}>{errors.recurrenceInterval}</Text>
+        ) : null}
+        {errors.recurrenceMaxOccurrences ? (
+          <Text style={styles.errorText}>{errors.recurrenceMaxOccurrences}</Text>
+        ) : null}
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>Repeat Notifications</Text>
+        <View style={styles.chipRow}>
+          {REPEAT_END_CONDITION_OPTIONS.map((option) => {
+            const selected = repeatEndCondition === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                style={[styles.chip, selected && styles.chipSelected]}
+                onPress={() => setRepeatEndCondition(option.value)}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {selectedRepeatOption ? (
+          <Text style={styles.helperText}>{selectedRepeatOption.explanation}</Text>
+        ) : null}
+
+        {repeatEndCondition !== REPEAT_END_CONDITIONS.NONE ? (
+          <View style={styles.subCard}>
+            <Text style={styles.subLabel}>Repeat interval</Text>
+            <View style={styles.chipRow}>
+              {REPEAT_INTERVAL_PRESETS.map((preset) => {
+                const selected =
+                  repeatIntervalValue === preset.value &&
+                  repeatIntervalUnit === preset.unit;
+                return (
+                  <Pressable
+                    key={preset.label}
+                    style={[styles.smallChip, selected && styles.chipSelected]}
+                    onPress={() => {
+                      setRepeatIntervalValue(preset.value);
+                      setRepeatIntervalUnit(preset.unit);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.smallChipText,
+                        selected && styles.chipTextSelected,
+                      ]}
+                    >
+                      {preset.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {repeatEndCondition === REPEAT_END_CONDITIONS.MAX_COUNT ? (
+              <View style={styles.subField}>
+                <Text style={styles.subLabel}>Maximum alerts</Text>
+                <TextInput
+                  style={styles.input}
+                  value={repeatMaxCount}
+                  onChangeText={setRepeatMaxCount}
+                  keyboardType="number-pad"
+                  placeholder="3"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {errors.repeatConfig ? (
+          <Text style={styles.errorText}>{errors.repeatConfig}</Text>
+        ) : null}
+        {errors.repeatInterval ? (
+          <Text style={styles.errorText}>{errors.repeatInterval}</Text>
+        ) : null}
+        {errors.repeatMaxCount ? (
+          <Text style={styles.errorText}>{errors.repeatMaxCount}</Text>
+        ) : null}
       </View>
 
       {errors.form ? <Text style={styles.errorText}>{errors.form}</Text> : null}
@@ -380,5 +708,46 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  subCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    padding: spacing.md,
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  subField: {
+    gap: spacing.xs,
+  },
+  subLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  helperText: {
+    ...typography.caption,
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  inlineField: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  smallChip: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.xs + 2,
+  },
+  smallChipText: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    fontWeight: '500',
   },
 });

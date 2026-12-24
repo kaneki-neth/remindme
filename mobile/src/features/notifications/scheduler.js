@@ -1,4 +1,5 @@
 import { buildNotificationContent } from '../../domain/notifications/content';
+import { REPEAT_END_CONDITIONS } from '../../domain/recurrence/constants';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import { getMeta, setMeta } from '../../repositories/appMetaRepository';
 import {
@@ -7,11 +8,17 @@ import {
 } from '../../repositories/notificationEventRepository';
 import {
   getPrimaryOneTimeSchedule,
+  getPrimaryScheduleForReminder,
   getSchedulesForReminder,
   insertSchedule,
   SCHEDULING_STATUSES,
   updateSchedule,
 } from '../../repositories/scheduleRepository';
+import {
+  listScheduledNotificationsForReminder,
+  SCHEDULED_NOTIFICATION_STATUSES,
+  updateScheduledNotificationStatus,
+} from '../../repositories/scheduledNotificationRepository';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { generateUuid } from '../../utils/uuid';
 
@@ -25,6 +32,60 @@ export async function getNotificationShowDetailsPreference(db) {
 export async function setNotificationShowDetailsPreference(db, showDetails) {
   await setMeta(db, SHOW_DETAILS_META_KEY, showDetails ? 'true' : 'false');
   return Boolean(showDetails);
+}
+
+/**
+ * Persists a reminder's schedule configuration (one-time or repeat-until)
+ * without yet submitting OS notifications.
+ */
+export async function saveScheduleConfigForReminder(db, reminder, repeatConfig) {
+  const existing = await getPrimaryScheduleForReminder(db, reminder.id);
+  const nowUtc = new Date().toISOString();
+  const normalized = repeatConfig ?? {
+    scheduleType: 'one_time',
+    endCondition: REPEAT_END_CONDITIONS.NONE,
+    intervalValue: null,
+    intervalUnit: null,
+    endsAtUtc: null,
+    maxOccurrences: null,
+  };
+
+  if (existing) {
+    return updateSchedule(db, existing.id, {
+      scheduleType: normalized.scheduleType,
+      startsAtUtc: reminder.dueAtUtc,
+      timezoneId: reminder.timezoneId,
+      intervalValue: normalized.intervalValue,
+      intervalUnit: normalized.intervalUnit,
+      endCondition: normalized.endCondition,
+      endsAtUtc: normalized.endsAtUtc,
+      maxOccurrences: normalized.maxOccurrences,
+      enabled: existing.enabled,
+      deviceNotificationId: existing.deviceNotificationId,
+      schedulingStatus: existing.schedulingStatus,
+      lastError: existing.lastError,
+      updatedAtUtc: nowUtc,
+    });
+  }
+
+  return insertSchedule(db, {
+    id: generateUuid(),
+    reminderId: reminder.id,
+    scheduleType: normalized.scheduleType,
+    startsAtUtc: reminder.dueAtUtc,
+    timezoneId: reminder.timezoneId,
+    intervalValue: normalized.intervalValue,
+    intervalUnit: normalized.intervalUnit,
+    endCondition: normalized.endCondition,
+    endsAtUtc: normalized.endsAtUtc,
+    maxOccurrences: normalized.maxOccurrences,
+    enabled: true,
+    deviceNotificationId: null,
+    schedulingStatus: SCHEDULING_STATUSES.UNSCHEDULED,
+    lastError: null,
+    createdAtUtc: nowUtc,
+    updatedAtUtc: nowUtc,
+  });
 }
 
 async function upsertOneTimeSchedule(db, reminder, existingSchedule, fields) {
@@ -81,12 +142,42 @@ export async function cancelSchedulesForReminder(
   reason = 'Reminder updated or removed.'
 ) {
   const schedules = await getSchedulesForReminder(db, reminderId);
+  const trackedNotifications = await listScheduledNotificationsForReminder(db, reminderId, {
+    status: SCHEDULED_NOTIFICATION_STATUSES.SCHEDULED,
+  });
   const nowUtc = new Date().toISOString();
+  const cancelledDeviceIds = new Set();
+
+  for (const tracked of trackedNotifications) {
+    if (tracked.deviceNotificationId) {
+      cancelledDeviceIds.add(tracked.deviceNotificationId);
+      try {
+        await adapter.cancel(tracked.deviceNotificationId);
+      } catch {
+        // Best-effort cancellation.
+      }
+    }
+
+    await updateScheduledNotificationStatus(
+      db,
+      tracked.id,
+      SCHEDULED_NOTIFICATION_STATUSES.CANCELLED,
+      nowUtc
+    );
+
+    await logEvent(db, {
+      reminderId,
+      scheduleId: tracked.scheduleId,
+      deviceNotificationId: tracked.deviceNotificationId,
+      eventType: NOTIFICATION_EVENT_TYPES.CANCELLED,
+      details: reason,
+    });
+  }
 
   for (const schedule of schedules) {
     const previousDeviceId = schedule.deviceNotificationId;
 
-    if (previousDeviceId) {
+    if (previousDeviceId && !cancelledDeviceIds.has(previousDeviceId)) {
       try {
         await adapter.cancel(previousDeviceId);
       } catch {
@@ -100,8 +191,14 @@ export async function cancelSchedulesForReminder(
       schedule.schedulingStatus === SCHEDULING_STATUSES.FAILED
     ) {
       await updateSchedule(db, schedule.id, {
+        scheduleType: schedule.scheduleType,
         startsAtUtc: schedule.startsAtUtc,
         timezoneId: schedule.timezoneId,
+        intervalValue: schedule.intervalValue,
+        intervalUnit: schedule.intervalUnit,
+        endCondition: schedule.endCondition,
+        endsAtUtc: schedule.endsAtUtc,
+        maxOccurrences: schedule.maxOccurrences,
         enabled: false,
         deviceNotificationId: null,
         schedulingStatus: SCHEDULING_STATUSES.CANCELLED,
@@ -109,13 +206,15 @@ export async function cancelSchedulesForReminder(
         updatedAtUtc: nowUtc,
       });
 
-      await logEvent(db, {
-        reminderId,
-        scheduleId: schedule.id,
-        deviceNotificationId: previousDeviceId,
-        eventType: NOTIFICATION_EVENT_TYPES.CANCELLED,
-        details: reason,
-      });
+      if (!previousDeviceId || !cancelledDeviceIds.has(previousDeviceId)) {
+        await logEvent(db, {
+          reminderId,
+          scheduleId: schedule.id,
+          deviceNotificationId: previousDeviceId,
+          eventType: NOTIFICATION_EVENT_TYPES.CANCELLED,
+          details: reason,
+        });
+      }
     }
   }
 }

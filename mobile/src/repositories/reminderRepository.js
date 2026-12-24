@@ -150,6 +150,21 @@ export async function updateReminderStatus(db, id, status, updatedAtUtc) {
   return getReminderById(db, id);
 }
 
+export async function updateReminderDueAt(db, id, dueAtUtc, updatedAtUtc) {
+  const result = await db.runAsync(
+    `UPDATE reminders
+     SET due_at_utc = ?, updated_at_utc = ?
+     WHERE id = ? AND deleted_at_utc IS NULL;`,
+    [dueAtUtc, updatedAtUtc, id]
+  );
+
+  if (!result || result.changes === 0) {
+    return null;
+  }
+
+  return getReminderById(db, id);
+}
+
 export async function softDeleteReminder(db, id, deletedAtUtc) {
   const result = await db.runAsync(
     `UPDATE reminders

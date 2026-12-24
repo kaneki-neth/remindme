@@ -64,7 +64,11 @@ function createInMemoryNotificationDb({ showDetails = false } = {}) {
           schedule_type,
           starts_at_utc,
           timezone_id,
+          interval_value,
+          interval_unit,
           end_condition,
+          ends_at_utc,
+          max_occurrences,
           enabled,
           device_notification_id,
           scheduling_status,
@@ -78,7 +82,11 @@ function createInMemoryNotificationDb({ showDetails = false } = {}) {
           schedule_type,
           starts_at_utc,
           timezone_id,
+          interval_value,
+          interval_unit,
           end_condition,
+          ends_at_utc,
+          max_occurrences,
           enabled,
           device_notification_id,
           scheduling_status,
@@ -91,8 +99,14 @@ function createInMemoryNotificationDb({ showDetails = false } = {}) {
 
       if (sql.includes('UPDATE reminder_schedules')) {
         const [
+          schedule_type,
           starts_at_utc,
           timezone_id,
+          interval_value,
+          interval_unit,
+          end_condition,
+          ends_at_utc,
+          max_occurrences,
           enabled,
           device_notification_id,
           scheduling_status,
@@ -103,8 +117,14 @@ function createInMemoryNotificationDb({ showDetails = false } = {}) {
         const existing = schedules.get(id);
         if (existing) {
           Object.assign(existing, {
+            schedule_type: schedule_type ?? existing.schedule_type,
             starts_at_utc,
             timezone_id,
+            interval_value,
+            interval_unit,
+            end_condition: end_condition ?? existing.end_condition,
+            ends_at_utc,
+            max_occurrences,
             enabled,
             device_notification_id,
             scheduling_status,

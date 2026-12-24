@@ -1,7 +1,7 @@
 # RemindMe – Current Development Status
 
-**Last updated:** 2026-12-21  
-**Current stage:** Phase 4 implemented and staged (ready for owner commit & review); **Phase 5 – Recurrence and repeating behavior** is next.
+**Last updated:** 2026-12-24  
+**Current stage:** Phase 5 implemented (ready for owner review & commit); **Phase 6 – Tasks and dashboard** is next after Phase 5 sign-off.
 
 This file is a fast-resume handoff for coding agents and the product owner so a new session can pick up immediately without re-reading every document in `docs/`. Always check `docs/07_AI_AGENT_GUIDE.md` for workflow rules and the relevant `docs/` file before planning a new phase.
 
@@ -31,8 +31,8 @@ This file is a fast-resume handoff for coding agents and the product owner so a 
 | 1 – Foundation | `DONE` | `790abf0` – Expo Router, theme, `expo-sqlite` + transactional migrator, `expo-crypto` UUIDs, Jest |
 | 2 – Reminder CRUD | `DONE` | `fd19c4a` – Migration 002 (`categories` + 7 defaults, `reminders`), validation, CRUD screens, `@react-native-community/datetimepicker` |
 | 3 – Basic notifications | `DONE` | `1f17299` – Migration 003 (`reminder_schedules`, `notification_events`), `expo-notifications` adapter, private default, Settings permission/privacy UI, Detail status/retry |
-| 4 – Actions & snooze | `IN PROGRESS` (staged) | Migration 004 (`reminder_occurrences`, `snooze_records`), `REMINDER_ACTIONS` category (`Acknowledge`, `Snooze 15m`, `Complete`), snooze presets (`5m`–`1h`, `Tomorrow 9:00 AM` local, custom), Completed filter, 38 Jest tests passing |
-| 5 – Recurrence | `NOT STARTED` | **Next phase to plan** (fixed-schedule & completion-based recurrence, repeat-until-acknowledged / repeat-until-completed, rolling scheduling reconciliation) |
+| 4 – Actions & snooze | `DONE` | `0d04503` – Migration 004 (`reminder_occurrences`, `snooze_records`), `REMINDER_ACTIONS` category (`Acknowledge`, `Snooze 15m`, `Complete`), snooze presets (`5m`–`1h`, `Tomorrow 9:00 AM` local, custom), Completed filter, 38 Jest tests passing |
+| 5 – Recurrence | `READY FOR REVIEW` | Migration 005 (`recurrence_rules`, `scheduled_notifications`, `reminder_schedules` repeat columns), fixed & completion-based recurrence, repeat-until-acknowledged/completed/max-count, occurrence history, rolling reconciliation (7d / 48-cap), 53 Jest tests passing |
 | 6 – Tasks & dashboard | `NOT STARTED` | Tasks + Today/Upcoming/Overdue/Recently completed dashboard |
 | 7 – Reliability | `NOT STARTED` | Real-device matrix, reboot/timezone/permission hardening |
 | 8 – Accounts / backend | `NOT STARTED` | Optional Laravel REST API + PostgreSQL |

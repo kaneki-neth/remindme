@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { DATABASE_NAME, getDatabase } from '../../database/client';
+import { reconcileAllSchedules } from '../../features/notifications/reconciler';
 import {
   getNotificationShowDetailsPreference,
   setNotificationShowDetailsPreference,
@@ -28,6 +29,8 @@ export default function SettingsScreen() {
     canAskAgain: true,
   });
   const [showDetails, setShowDetails] = useState(false);
+  const [reconcileSummary, setReconcileSummary] = useState(null);
+  const [isReconciling, setIsReconciling] = useState(false);
   const [error, setError] = useState(null);
 
   const loadSettings = useCallback(async () => {
@@ -64,12 +67,31 @@ export default function SettingsScreen() {
     try {
       const nextStatus = await expoNotificationAdapter.requestPermission();
       setPermission(nextStatus);
+      if (nextStatus.granted) {
+        const summary = await reconcileAllSchedules(getDatabase());
+        setReconcileSummary(summary);
+      }
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : 'Unable to request notification permission.'
       );
+    }
+  };
+
+  const handleReconcileNow = async () => {
+    setError(null);
+    setIsReconciling(true);
+    try {
+      const summary = await reconcileAllSchedules(getDatabase());
+      setReconcileSummary(summary);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to reconcile notifications.'
+      );
+    } finally {
+      setIsReconciling(false);
     }
   };
 
@@ -146,6 +168,37 @@ export default function SettingsScreen() {
           </View>
           <Switch value={showDetails} onValueChange={handleToggleShowDetails} />
         </View>
+
+        <View style={styles.divider} />
+
+        <Text style={styles.toggleLabel}>Schedule Reconciliation</Text>
+        <Text style={styles.caption}>
+          Checks active reminders against pending OS notifications within the
+          7-day rolling window (capped at 48 alerts for platform limits).
+        </Text>
+        <Pressable
+          style={styles.button}
+          onPress={handleReconcileNow}
+          disabled={isReconciling}
+        >
+          <Text style={styles.buttonText}>
+            {isReconciling ? 'Reconciling…' : 'Reconcile Notifications Now'}
+          </Text>
+        </Pressable>
+
+        {reconcileSummary ? (
+          <View style={styles.recordBox}>
+            <Text style={styles.recordLabel}>Last reconciliation</Text>
+            <Text style={styles.caption}>
+              Scheduled: {reconcileSummary.scheduledCount} · Kept:{' '}
+              {reconcileSummary.keptCount} · Cancelled:{' '}
+              {reconcileSummary.cancelledCount}
+              {reconcileSummary.skippedByCapCount > 0
+                ? ` · Deferred by cap: ${reconcileSummary.skippedByCapCount}`
+                : ''}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.card}>

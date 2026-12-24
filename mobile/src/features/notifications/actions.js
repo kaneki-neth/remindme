@@ -1,5 +1,7 @@
 import { buildNotificationContent } from '../../domain/notifications/content';
 import { calculateSnoozeTarget, SNOOZE_PRESETS } from '../../domain/notifications/snooze';
+import { calculateNextOccurrenceAfterCompletion } from '../../domain/recurrence/calculator';
+import { REPEAT_END_CONDITIONS } from '../../domain/recurrence/constants';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import {
   canAcknowledgeOccurrence,
@@ -11,14 +13,18 @@ import {
   recordNotificationEvent,
 } from '../../repositories/notificationEventRepository';
 import {
+  countOccurrencesForReminder,
   getLatestOccurrenceForReminder,
   insertOccurrence,
   updateOccurrence,
 } from '../../repositories/occurrenceRepository';
+import { getRecurrenceRuleForReminder } from '../../repositories/recurrenceRuleRepository';
 import {
   getReminderById,
+  updateReminderDueAt,
   updateReminderStatus,
 } from '../../repositories/reminderRepository';
+import { getPrimaryScheduleForReminder } from '../../repositories/scheduleRepository';
 import {
   getActiveSnoozesForReminder,
   insertSnoozeRecord,
@@ -30,6 +36,7 @@ import {
   NOTIFICATION_ACTION_IDS,
 } from '../../services/notifications/expoNotificationAdapter';
 import { generateUuid } from '../../utils/uuid';
+import { reconcileReminderNotifications } from './reconciler';
 import {
   cancelSchedulesForReminder,
   getNotificationShowDetailsPreference,
@@ -108,7 +115,7 @@ export async function cancelActiveSnoozesForReminder(
 export async function acknowledgeReminder(
   db,
   reminderId,
-  { now = new Date(), sourceNotificationId = null } = {}
+  { adapter = expoNotificationAdapter, now = new Date(), sourceNotificationId = null } = {}
 ) {
   const reminder = await getReminderById(db, reminderId);
   if (!reminder) {
@@ -129,6 +136,18 @@ export async function acknowledgeReminder(
     updatedAtUtc: nowUtc,
   });
 
+  // Stop only schedules whose end condition is acknowledgment.
+  // Keep repeat-until-completed schedules active.
+  const primarySchedule = await getPrimaryScheduleForReminder(db, reminder.id);
+  if (primarySchedule?.endCondition === REPEAT_END_CONDITIONS.ACKNOWLEDGED) {
+    await cancelSchedulesForReminder(
+      db,
+      reminder.id,
+      adapter,
+      'Reminder acknowledged; repeat-until-acknowledged stopped.'
+    );
+  }
+
   await logEvent(db, {
     reminderId: reminder.id,
     deviceNotificationId: sourceNotificationId,
@@ -145,8 +164,13 @@ export async function acknowledgeReminder(
 }
 
 /**
- * Marks the current occurrence and non-recurring reminder as completed,
- * and cancels all pending scheduled notifications and active snoozes.
+ * Marks the current occurrence completed and cancels all pending scheduled
+ * notifications and active snoozes for that occurrence.
+ * - For non-recurring reminders: marks the reminder completed.
+ * - For recurring reminders: preserves occurrence history, computes the next
+ *   occurrence, advances due_at_utc while keeping the reminder active, and
+ *   schedules notifications for the next occurrence (or marks the reminder
+ *   completed if the recurrence end condition has been reached).
  * Idempotent if already completed.
  */
 export async function completeReminder(
@@ -166,7 +190,7 @@ export async function completeReminder(
     !canCompleteOccurrence(occurrence) &&
     reminder.status === REMINDER_STATUSES.COMPLETED
   ) {
-    return { reminder, occurrence, changed: false };
+    return { reminder, occurrence, nextOccurrence: null, changed: false };
   }
 
   const updatedOccurrence = canCompleteOccurrence(occurrence)
@@ -178,11 +202,6 @@ export async function completeReminder(
       })
     : occurrence;
 
-  const updatedReminder =
-    reminder.status === REMINDER_STATUSES.COMPLETED
-      ? reminder
-      : await updateReminderStatus(db, reminder.id, REMINDER_STATUSES.COMPLETED, nowUtc);
-
   await cancelSchedulesForReminder(db, reminder.id, adapter, 'Reminder completed.');
   await cancelActiveSnoozesForReminder(
     db,
@@ -192,17 +211,75 @@ export async function completeReminder(
     { now }
   );
 
+  const recurrenceRule = await getRecurrenceRuleForReminder(db, reminder.id);
+  let finalReminder = reminder;
+  let nextOccurrence = null;
+
+  if (recurrenceRule) {
+    const totalOccurrences = await countOccurrencesForReminder(db, reminder.id);
+    const completedCount = Math.max(1, totalOccurrences);
+    const nextDueDate = calculateNextOccurrenceAfterCompletion(recurrenceRule, {
+      completedAt: now,
+      completedOccurrenceCount: completedCount,
+    });
+
+    if (nextDueDate) {
+      const nextDueUtc = nextDueDate.toISOString();
+      const advanced = await updateReminderDueAt(db, reminder.id, nextDueUtc, nowUtc);
+      finalReminder = advanced ?? { ...reminder, dueAtUtc: nextDueUtc };
+
+      // Ensure created_at_utc is strictly after the completed occurrence so latest-occurrence ordering is deterministic.
+      const nextCreatedUtc = new Date(now.getTime() + 1).toISOString();
+      nextOccurrence = await insertOccurrence(db, {
+        id: generateUuid(),
+        reminderId: reminder.id,
+        scheduledForUtc: nextDueUtc,
+        timezoneId: recurrenceRule.timezoneId ?? reminder.timezoneId,
+        status: OCCURRENCE_STATUSES.PENDING,
+        acknowledgedAtUtc: null,
+        completedAtUtc: null,
+        createdAtUtc: nextCreatedUtc,
+        updatedAtUtc: nextCreatedUtc,
+      });
+
+      await reconcileReminderNotifications(db, reminder.id, { adapter, now });
+    } else {
+      finalReminder =
+        reminder.status === REMINDER_STATUSES.COMPLETED
+          ? reminder
+          : (await updateReminderStatus(
+              db,
+              reminder.id,
+              REMINDER_STATUSES.COMPLETED,
+              nowUtc
+            )) ?? reminder;
+    }
+  } else {
+    finalReminder =
+      reminder.status === REMINDER_STATUSES.COMPLETED
+        ? reminder
+        : (await updateReminderStatus(
+            db,
+            reminder.id,
+            REMINDER_STATUSES.COMPLETED,
+            nowUtc
+          )) ?? reminder;
+  }
+
   await logEvent(db, {
     reminderId: reminder.id,
     deviceNotificationId: sourceNotificationId,
     eventType: NOTIFICATION_EVENT_TYPES.ACTION_RECEIVED,
-    details: 'Reminder marked completed.',
+    details: nextOccurrence
+      ? `Occurrence completed; next occurrence scheduled for ${nextOccurrence.scheduledForUtc}.`
+      : 'Reminder marked completed.',
     nowUtc,
   });
 
   return {
-    reminder: updatedReminder ?? reminder,
+    reminder: finalReminder,
     occurrence: updatedOccurrence,
+    nextOccurrence,
     changed: true,
   };
 }
@@ -342,7 +419,7 @@ export async function handleNotificationResponse(
   }
 
   if (actionIdentifier === NOTIFICATION_ACTION_IDS.ACKNOWLEDGE) {
-    await acknowledgeReminder(db, reminderId, { now, sourceNotificationId });
+    await acknowledgeReminder(db, reminderId, { adapter, now, sourceNotificationId });
     return { handled: true, reminderId, action: NOTIFICATION_ACTION_IDS.ACKNOWLEDGE };
   }
 
