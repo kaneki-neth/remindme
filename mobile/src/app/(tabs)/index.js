@@ -297,15 +297,10 @@ export default function DashboardScreen() {
             }
           />
           <KpiCard
-            label="Active alerts"
-            count={activeAlertReminders.length}
+            label="Upcoming"
+            count={upcomingReminders.length}
             tone="neutral"
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/reminders',
-                params: { filter: 'active_alerts' },
-              })
-            }
+            onPress={() => router.push('/(tabs)/calendar')}
           />
         </View>
 
