@@ -309,7 +309,7 @@ export function RecurrenceModal({
                                 },
                               ]}
                             >
-                              {day.short.slice(0, 1)}
+                              {(day.shortLabel ?? day.label ?? '').slice(0, 1)}
                             </Text>
                           </Pressable>
                         );

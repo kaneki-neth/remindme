@@ -208,7 +208,7 @@ export function SnoozeSheet({
                 value={customDate}
                 mode={pickerMode}
                 minimumDate={new Date()}
-                onChange={handlePickerChange}
+                onValueChange={handlePickerChange}
                 onDismiss={() => setPickerMode(null)}
               />
             </View>

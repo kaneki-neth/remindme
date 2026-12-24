@@ -43,7 +43,7 @@ export function NotificationRulesModal({
     initialRepeatConfig?.endCondition &&
       initialRepeatConfig.endCondition !== REPEAT_END_CONDITIONS.NONE
       ? initialRepeatConfig.endCondition
-      : REPEAT_END_CONDITIONS.UNTIL_ACKNOWLEDGED
+      : REPEAT_END_CONDITIONS.ACKNOWLEDGED
   );
   const [intervalValue, setIntervalValue] = useState(
     initialRepeatConfig?.intervalValue ?? 15
@@ -64,7 +64,7 @@ export function NotificationRulesModal({
       setEndCondition(
         enabled
           ? initialRepeatConfig.endCondition
-          : REPEAT_END_CONDITIONS.UNTIL_ACKNOWLEDGED
+          : REPEAT_END_CONDITIONS.ACKNOWLEDGED
       );
       setIntervalValue(initialRepeatConfig?.intervalValue ?? 15);
       setIntervalUnit(
@@ -261,7 +261,7 @@ export function NotificationRulesModal({
                           >
                             {opt.label}
                           </Text>
-                          {opt.description ? (
+                          {opt.explanation ? (
                             <Text
                               style={[
                                 typography.bodySm,
@@ -273,7 +273,7 @@ export function NotificationRulesModal({
                                 },
                               ]}
                             >
-                              {opt.description}
+                              {opt.explanation}
                             </Text>
                           ) : null}
                         </View>

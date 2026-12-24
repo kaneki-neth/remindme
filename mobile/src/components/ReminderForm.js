@@ -283,7 +283,7 @@ export function ReminderForm({
             <DateTimePicker
               value={dueDate ?? new Date()}
               mode={pickerMode}
-              onChange={handlePickerChange}
+              onValueChange={handlePickerChange}
               onDismiss={() => setPickerMode(null)}
             />
           ) : null}
