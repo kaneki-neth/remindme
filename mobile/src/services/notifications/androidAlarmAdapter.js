@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import {
   getCustomSoundDefinition,
   NOTIFICATION_SOUND_MODES,
@@ -12,7 +12,7 @@ function loadNotifee() {
   if (cachedNotifee !== undefined) {
     return cachedNotifee;
   }
-  if (Platform.OS !== 'android') {
+  if (Platform.OS !== 'android' || !NativeModules?.NotifeeApiModule) {
     cachedNotifee = null;
     return null;
   }

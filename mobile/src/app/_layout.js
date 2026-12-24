@@ -22,6 +22,7 @@ import {
 } from '@expo-google-fonts/radio-canada-big';
 import { FiraCode_500Medium } from '@expo-google-fonts/fira-code';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { UpdateBanner } from '../components/UpdateBanner';
 import { getDatabase, initializeDatabase } from '../database/client';
 import {
   acknowledgeReminder,
@@ -82,6 +83,7 @@ function ThemedRootStack() {
         <Stack.Screen name="notifications/appearance" />
         <Stack.Screen name="profile/index" />
       </Stack>
+      <UpdateBanner />
     </>
   );
 }
