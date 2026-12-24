@@ -16,6 +16,7 @@ function mapEventRow(row) {
   return {
     id: row.id,
     reminderId: row.reminder_id,
+    reminderTitle: row.reminder_title ?? null,
     scheduleId: row.schedule_id ?? null,
     deviceNotificationId: row.device_notification_id ?? null,
     eventType: row.event_type,
@@ -69,6 +70,20 @@ export async function listRecentEventsByType(db, eventType, { limit = 5 } = {}) 
      ORDER BY occurred_at_utc DESC
      LIMIT ?;`,
     [eventType, limit]
+  );
+  return rows.map(mapEventRow);
+}
+
+export async function listRecentNotificationEvents(db, { limit = 50 } = {}) {
+  const rows = await db.getAllAsync(
+    `SELECT
+       ne.*,
+       r.title AS reminder_title
+     FROM notification_events ne
+     LEFT JOIN reminders r ON r.id = ne.reminder_id
+     ORDER BY ne.occurred_at_utc DESC
+     LIMIT ?;`,
+    [limit]
   );
   return rows.map(mapEventRow);
 }

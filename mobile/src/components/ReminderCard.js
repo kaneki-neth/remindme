@@ -1,107 +1,212 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PRIORITY_LABELS, REMINDER_PRIORITIES } from '../domain/reminders/constants';
-import { colors, radii, spacing, typography } from '../theme';
-import { formatDueDateTime } from '../utils/datetime';
+import {
+  PRIORITY_LABELS,
+  REMINDER_PRIORITIES,
+  REMINDER_STATUSES,
+} from '../domain/reminders/constants';
+import { useTheme } from '../theme';
+import { formatRelativeDueLabel } from '../utils/datetime';
+import { AppIcon, Badge, Button } from './ui';
 
-const PRIORITY_STYLES = {
-  [REMINDER_PRIORITIES.LOW]: { bg: colors.surfaceMuted, text: colors.textSecondary },
-  [REMINDER_PRIORITIES.NORMAL]: { bg: colors.primarySoft, text: colors.primary },
-  [REMINDER_PRIORITIES.HIGH]: { bg: '#FEF3C7', text: '#B45309' },
-  [REMINDER_PRIORITIES.URGENT]: { bg: colors.dangerSoft, text: colors.danger },
-};
+function getStatusBadge(reminder, { isOverdue, isAcknowledged, isSnoozed }) {
+  if (reminder.status === REMINDER_STATUSES.COMPLETED) {
+    return { label: 'Done', tone: 'success' };
+  }
+  if (reminder.status === REMINDER_STATUSES.ARCHIVED) {
+    return { label: 'Archived', tone: 'neutral' };
+  }
+  if (isOverdue) {
+    return { label: 'Overdue', tone: 'error' };
+  }
+  if (isAcknowledged) {
+    return { label: 'Acknowledged', tone: 'warning' };
+  }
+  if (isSnoozed) {
+    return { label: 'Snoozed', tone: 'secondary' };
+  }
+  if (reminder.priority === REMINDER_PRIORITIES.URGENT) {
+    return { label: 'Urgent', tone: 'error' };
+  }
+  if (reminder.priority === REMINDER_PRIORITIES.HIGH) {
+    return { label: 'High', tone: 'primary' };
+  }
+  return {
+    label: PRIORITY_LABELS[reminder.priority] ?? reminder.priority,
+    tone: 'neutral',
+  };
+}
 
-export function ReminderCard({ reminder, onPress }) {
-  const priorityStyle = PRIORITY_STYLES[reminder.priority] ?? PRIORITY_STYLES.normal;
+export function ReminderCard({
+  reminder,
+  onPress,
+  isOverdue = false,
+  isAcknowledged = false,
+  isSnoozed = false,
+  subtitleNote = null,
+  showActions = false,
+  onAcknowledge,
+  onSnooze,
+  onComplete,
+}) {
+  const { colors, typography, radii, spacing } = useTheme();
+  const isCompleted = reminder.status === REMINDER_STATUSES.COMPLETED;
+  const badge = getStatusBadge(reminder, {
+    isOverdue,
+    isAcknowledged,
+    isSnoozed,
+  });
+
+  const metaParts = [];
+  if (reminder.categoryName) {
+    metaParts.push(reminder.categoryName);
+  }
+  if (reminder.dueAtUtc) {
+    metaParts.push(
+      isOverdue
+        ? `Was due ${formatRelativeDueLabel(reminder.dueAtUtc)}`
+        : formatRelativeDueLabel(reminder.dueAtUtc)
+    );
+  } else {
+    metaParts.push('No due date');
+  }
+  if (!showActions && reminder.priority) {
+    metaParts.push(`${PRIORITY_LABELS[reminder.priority] ?? reminder.priority} priority`);
+  }
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       onPress={onPress}
       accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.card,
+        {
+          backgroundColor: isCompleted
+            ? colors.surfaceContainer
+            : colors.surfaceContainerLow,
+          borderColor: isOverdue && !isCompleted
+            ? colors.error
+            : colors.outlineVariant,
+          borderRadius: radii.lg,
+          padding: spacing.lg,
+          opacity: pressed ? 0.88 : 1,
+        },
+      ]}
     >
       <View style={styles.headerRow}>
-        <Text style={styles.title} numberOfLines={2}>
-          {reminder.title}
-        </Text>
-        <View style={[styles.badge, { backgroundColor: priorityStyle.bg }]}>
-          <Text style={[styles.badgeText, { color: priorityStyle.text }]}>
-            {PRIORITY_LABELS[reminder.priority] ?? reminder.priority}
+        <View style={styles.titleWrap}>
+          {isCompleted ? (
+            <AppIcon
+              name="check_circle"
+              size={20}
+              color={colors.success}
+              style={{ marginTop: 1 }}
+            />
+          ) : null}
+          <Text
+            style={[
+              typography.titleMd,
+              { flex: 1 },
+              isCompleted && {
+                textDecorationLine: 'line-through',
+                color: colors.onSurfaceVariant,
+              },
+            ]}
+            numberOfLines={2}
+          >
+            {reminder.title}
           </Text>
         </View>
+        <Badge label={badge.label} tone={badge.tone} />
       </View>
 
-      {reminder.description ? (
-        <Text style={styles.description} numberOfLines={2}>
+      <Text style={[typography.bodySm, { marginTop: 4 }]} numberOfLines={2}>
+        {metaParts.join(' · ')}
+      </Text>
+
+      {subtitleNote ? (
+        <Text
+          style={[
+            typography.bodySm,
+            { color: colors.onSurfaceVariant, marginTop: 4 },
+          ]}
+          numberOfLines={2}
+        >
+          {subtitleNote}
+        </Text>
+      ) : reminder.description ? (
+        <Text
+          style={[
+            typography.bodySm,
+            { color: colors.onSurfaceVariant, marginTop: 4 },
+          ]}
+          numberOfLines={2}
+        >
           {reminder.description}
         </Text>
       ) : null}
 
-      <View style={styles.metaRow}>
-        <Text style={styles.metaText}>{formatDueDateTime(reminder.dueAtUtc)}</Text>
-        {reminder.categoryName ? (
-          <View style={styles.categoryChip}>
-            <Text style={styles.categoryText}>{reminder.categoryName}</Text>
+      {showActions && !isCompleted ? (
+        <>
+          <View
+            style={[
+              styles.divider,
+              { backgroundColor: colors.outlineVariant, marginVertical: spacing.md },
+            ]}
+          />
+          <View style={styles.actionsRow}>
+            {!isAcknowledged ? (
+              <Button
+                label="Acknowledge"
+                variant="secondary"
+                size="sm"
+                onPress={onAcknowledge}
+                style={{ flex: 1.2 }}
+              />
+            ) : null}
+            <Button
+              label="Snooze"
+              variant="outlined"
+              size="sm"
+              onPress={onSnooze}
+              style={{ flex: 0.9 }}
+            />
+            <Button
+              label="Complete"
+              variant="primary"
+              size="sm"
+              onPress={onComplete}
+              style={{ flex: 1.1 }}
+            />
           </View>
-        ) : null}
-      </View>
+        </>
+      ) : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  cardPressed: {
-    opacity: 0.85,
   },
   headerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: spacing.sm,
+    justifyContent: 'space-between',
+    gap: 10,
   },
-  title: {
-    ...typography.heading,
+  titleWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
     flex: 1,
   },
-  badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
+  divider: {
+    height: 1,
+    opacity: 0.5,
   },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  description: {
-    ...typography.body,
-    fontSize: 14,
-  },
-  metaRow: {
+  actionsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  metaText: {
-    ...typography.caption,
-  },
-  categoryChip: {
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  categoryText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
+    gap: 8,
   },
 });

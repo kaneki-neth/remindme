@@ -8,97 +8,87 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ReminderCard } from '../../components/ReminderCard';
+import { SnoozeSheet } from '../../components/SnoozeSheet';
+import {
+  Button,
+  EmptyState,
+  IconButton,
+  SectionHeader,
+} from '../../components/ui';
 import { getDatabase } from '../../database/client';
 import { buildDashboardSections } from '../../domain/dashboard/buckets';
+import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
 import {
-  PRIORITY_LABELS,
-  PRIORITY_OPTIONS,
-} from '../../domain/reminders/constants';
-import { listCategories } from '../../repositories/categoryRepository';
+  acknowledgeReminder,
+  completeReminder,
+  snoozeReminder,
+} from '../../features/notifications/actions';
+import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRepository';
 import { listReminders } from '../../repositories/reminderRepository';
+import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
 import { listTasks } from '../../repositories/taskRepository';
-import { colors, radii, spacing, typography } from '../../theme';
-import { formatDueDateTime } from '../../utils/datetime';
+import { getDefaultSnoozeMinutesPreference, useTheme } from '../../theme';
+import { formatHeaderDate, getTimeOfDayGreeting } from '../../utils/datetime';
 
-function DashboardItemRow({ item }) {
-  const isReminder = item.itemType === 'reminder';
-  const targetRoute = isReminder ? `/reminders/${item.id}` : `/tasks/${item.id}`;
+function KpiCard({ label, count, tone, onPress }) {
+  const { colors, typography, radii, spacing } = useTheme();
+  const palettes = {
+    error: {
+      bg: colors.errorContainer,
+      label: colors.onErrorContainer,
+      value: colors.onErrorContainer,
+      border: 'transparent',
+    },
+    primary: {
+      bg: colors.primaryContainer,
+      label: colors.onPrimaryContainer,
+      value: colors.onPrimaryContainer,
+      border: 'transparent',
+    },
+    neutral: {
+      bg: colors.surfaceContainerLow,
+      label: colors.onSurfaceVariant,
+      value: colors.onSurface,
+      border: colors.outlineVariant,
+    },
+  };
+  const p = palettes[tone] ?? palettes.neutral;
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.itemCard, pressed && styles.pressed]}
-      onPress={() => router.push(targetRoute)}
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.kpiCard,
+        {
+          backgroundColor: p.bg,
+          borderColor: p.border,
+          borderWidth: p.border === 'transparent' ? 0 : 1,
+          borderRadius: radii.lg,
+          padding: spacing.md,
+          opacity: pressed ? 0.85 : 1,
+        },
+      ]}
     >
-      <View style={styles.itemHeader}>
-        <View
-          style={[
-            styles.typeBadge,
-            isReminder ? styles.reminderBadge : styles.taskBadge,
-          ]}
-        >
-          <Text
-            style={[
-              styles.typeBadgeText,
-              isReminder ? styles.reminderBadgeText : styles.taskBadgeText,
-            ]}
-          >
-            {isReminder ? 'Reminder' : 'Task'}
-          </Text>
-        </View>
-        <Text style={styles.priorityText}>
-          {PRIORITY_LABELS[item.priority] ?? item.priority}
-        </Text>
-      </View>
-
-      <Text style={styles.itemTitle} numberOfLines={2}>
-        {item.title}
+      <Text style={[typography.labelMd, { color: p.label }]} numberOfLines={1}>
+        {label}
       </Text>
-
-      <View style={styles.itemMeta}>
-        <Text style={styles.metaText}>
-          {item.dueAtUtc ? formatDueDateTime(item.dueAtUtc) : 'No due date'}
-        </Text>
-        {item.categoryName ? (
-          <View style={styles.categoryChip}>
-            <Text style={styles.categoryText}>{item.categoryName}</Text>
-          </View>
-        ) : null}
-      </View>
+      <Text style={[typography.displayLg, { color: p.value, marginTop: 4 }]}>
+        {count}
+      </Text>
     </Pressable>
   );
 }
 
-function DashboardSection({ title, items, emptyText, accentColor }) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, accentColor && { color: accentColor }]}>
-          {title}
-        </Text>
-        <Text style={styles.sectionCount}>{items.length}</Text>
-      </View>
-
-      {items.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>{emptyText}</Text>
-        </View>
-      ) : (
-        <View style={styles.sectionList}>
-          {items.map((item) => (
-            <DashboardItemRow key={`${item.itemType}-${item.id}`} item={item} />
-          ))}
-        </View>
-      )}
-    </View>
-  );
-}
-
 export default function DashboardScreen() {
+  const { colors, typography, spacing } = useTheme();
   const [reminders, setReminders] = useState([]);
   const [tasks, setTasks] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
-  const [selectedPriority, setSelectedPriority] = useState(null);
+  const [statusMap, setStatusMap] = useState({});
+  const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
+  const [snoozeTarget, setSnoozeTarget] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -107,14 +97,34 @@ export default function DashboardScreen() {
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const [reminderRows, taskRows, categoryRows] = await Promise.all([
+      const [reminderRows, taskRows, defaultSnooze] = await Promise.all([
         listReminders(db, { status: null }),
         listTasks(db, { status: null }),
-        listCategories(db),
+        getDefaultSnoozeMinutesPreference(db),
       ]);
+
+      const activeReminders = reminderRows.filter((r) => r.status === 'active');
+      const entries = await Promise.all(
+        activeReminders.map(async (r) => {
+          const [occ, snooze] = await Promise.all([
+            getLatestOccurrenceForReminder(db, r.id),
+            getLatestActiveSnooze(db, r.id),
+          ]);
+          return [
+            r.id,
+            {
+              isAcknowledged:
+                occ?.status === OCCURRENCE_STATUSES.ACKNOWLEDGED,
+              isSnoozed: Boolean(snooze),
+            },
+          ];
+        })
+      );
+
       setReminders(reminderRows);
       setTasks(taskRows);
-      setCategories(categoryRows);
+      setStatusMap(Object.fromEntries(entries));
+      setDefaultSnoozeMinutes(defaultSnooze);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
     } finally {
@@ -129,318 +139,275 @@ export default function DashboardScreen() {
   );
 
   const sections = useMemo(
-    () =>
-      buildDashboardSections({
-        reminders,
-        tasks,
-        categoryId: selectedCategoryId,
-        priority: selectedPriority,
-      }),
-    [reminders, tasks, selectedCategoryId, selectedPriority]
+    () => buildDashboardSections({ reminders, tasks }),
+    [reminders, tasks]
   );
 
-  if (isLoading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+  const overdueReminders = useMemo(
+    () => sections.overdue.filter((item) => item.itemType === 'reminder'),
+    [sections.overdue]
+  );
+  const todayReminders = useMemo(
+    () => sections.today.filter((item) => item.itemType === 'reminder'),
+    [sections.today]
+  );
+  const upcomingReminders = useMemo(
+    () => sections.upcoming.filter((item) => item.itemType === 'reminder'),
+    [sections.upcoming]
+  );
+  const completedReminders = useMemo(
+    () => sections.recentlyCompleted.filter((item) => item.itemType === 'reminder'),
+    [sections.recentlyCompleted]
+  );
+
+  const handleAcknowledge = async (reminderId) => {
+    try {
+      await acknowledgeReminder(getDatabase(), reminderId);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to acknowledge.');
+    }
+  };
+
+  const handleComplete = async (reminderId) => {
+    try {
+      await completeReminder(getDatabase(), reminderId);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete.');
+    }
+  };
+
+  const handleConfirmSnooze = async ({ preset, customDate }) => {
+    if (!snoozeTarget) {
+      return;
+    }
+    try {
+      await snoozeReminder(getDatabase(), snoozeTarget.id, {
+        preset,
+        customDate,
+      });
+      setSnoozeTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to snooze.');
+    }
+  };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-      <View style={styles.quickActions}>
-        <Pressable
-          style={styles.quickButton}
-          onPress={() => router.push('/reminders/new')}
-        >
-          <Text style={styles.quickButtonText}>+ Reminder</Text>
-        </Pressable>
-        <Pressable
-          style={styles.quickButtonSecondary}
-          onPress={() => router.push('/tasks/new')}
-        >
-          <Text style={styles.quickButtonSecondaryText}>+ Task</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.filterCard}>
-        <Text style={styles.filterLabel}>Priority</Text>
-        <View style={styles.chipRow}>
-          <Pressable
-            style={[styles.chip, selectedPriority === null && styles.chipActive]}
-            onPress={() => setSelectedPriority(null)}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                selectedPriority === null && styles.chipTextActive,
-              ]}
-            >
-              All
+    <SafeAreaView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: spacing.lg,
+          paddingTop: spacing.md,
+          paddingBottom: spacing.section,
+          gap: spacing.lg,
+        }}
+      >
+        <View style={styles.greetingRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
+            <Text style={[typography.displayLg, { marginTop: 2 }]}>
+              {getTimeOfDayGreeting()}
             </Text>
-          </Pressable>
-          {PRIORITY_OPTIONS.map((opt) => {
-            const active = selectedPriority === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setSelectedPriority(active ? null : opt.value)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+          </View>
+          <IconButton
+            icon="history"
+            onPress={() => router.push('/notifications/history')}
+            accessibilityLabel="Notification history"
+            size={42}
+          />
         </View>
 
-        {categories.length > 0 ? (
-          <>
-            <Text style={[styles.filterLabel, { marginTop: spacing.xs }]}>Category</Text>
-            <View style={styles.chipRow}>
-              <Pressable
-                style={[styles.chip, selectedCategoryId === null && styles.chipActive]}
-                onPress={() => setSelectedCategoryId(null)}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    selectedCategoryId === null && styles.chipTextActive,
-                  ]}
-                >
-                  All
-                </Text>
-              </Pressable>
-              {categories.map((cat) => {
-                const active = selectedCategoryId === cat.id;
-                return (
-                  <Pressable
-                    key={cat.id}
-                    style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setSelectedCategoryId(active ? null : cat.id)}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {cat.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </>
+        <View style={styles.kpiRow}>
+          <KpiCard
+            label="Overdue"
+            count={overdueReminders.length}
+            tone="error"
+            onPress={() => router.push('/(tabs)')}
+          />
+          <KpiCard
+            label="Due today"
+            count={todayReminders.length}
+            tone="primary"
+            onPress={() => router.push('/(tabs)')}
+          />
+          <KpiCard
+            label="Upcoming"
+            count={upcomingReminders.length}
+            tone="neutral"
+            onPress={() => router.push('/(tabs)/calendar')}
+          />
+        </View>
+
+        <Button
+          label="Quick add reminder"
+          icon="add_alert"
+          variant="primary"
+          size="lg"
+          fullWidth
+          onPress={() => router.push('/reminders/new')}
+        />
+
+        {error ? (
+          <View
+            style={[
+              styles.errorBanner,
+              {
+                backgroundColor: colors.errorContainer,
+                borderRadius: 12,
+                padding: spacing.md,
+              },
+            ]}
+          >
+            <Text style={[typography.bodySm, { color: colors.onErrorContainer }]}>
+              {error}
+            </Text>
+          </View>
         ) : null}
-      </View>
 
-      <DashboardSection
-        title="Overdue"
-        items={sections.overdue}
-        emptyText="Nothing overdue right now."
-        accentColor={sections.overdue.length > 0 ? colors.danger : undefined}
-      />
+        {isLoading ? (
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : (
+          <>
+            {overdueReminders.length > 0 ? (
+              <View>
+                <SectionHeader
+                  title="Overdue"
+                  icon="warning"
+                  iconColor={colors.error}
+                  titleColor={colors.error}
+                  rightText={`${overdueReminders.length} active`}
+                />
+                <View style={styles.cardList}>
+                  {overdueReminders.map((item) => {
+                    const meta = statusMap[item.id] ?? {};
+                    return (
+                      <ReminderCard
+                        key={item.id}
+                        reminder={item}
+                        isOverdue
+                        isAcknowledged={meta.isAcknowledged}
+                        isSnoozed={meta.isSnoozed}
+                        showActions
+                        onPress={() => router.push(`/reminders/${item.id}`)}
+                        onAcknowledge={() => handleAcknowledge(item.id)}
+                        onSnooze={() => setSnoozeTarget(item)}
+                        onComplete={() => handleComplete(item.id)}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
 
-      <DashboardSection
-        title="Today"
-        items={sections.today}
-        emptyText="No reminders or tasks due later today."
-      />
+            <View>
+              <SectionHeader
+                title="Due today"
+                rightText="View all"
+                onRightPress={() => router.push('/(tabs)')}
+              />
+              {todayReminders.length === 0 ? (
+                <EmptyState
+                  icon="check_circle"
+                  title="All caught up for today"
+                  body="Nothing else due today. Add a reminder anytime—everything works 100% offline."
+                />
+              ) : (
+                <View style={styles.cardList}>
+                  {todayReminders.map((item) => {
+                    const meta = statusMap[item.id] ?? {};
+                    return (
+                      <ReminderCard
+                        key={item.id}
+                        reminder={item}
+                        isAcknowledged={meta.isAcknowledged}
+                        isSnoozed={meta.isSnoozed}
+                        showActions={!meta.isAcknowledged}
+                        subtitleNote={
+                          meta.isAcknowledged
+                            ? 'Marked seen · Repeating alerts paused until next occurrence'
+                            : null
+                        }
+                        onPress={() => router.push(`/reminders/${item.id}`)}
+                        onAcknowledge={() => handleAcknowledge(item.id)}
+                        onSnooze={() => setSnoozeTarget(item)}
+                        onComplete={() => handleComplete(item.id)}
+                      />
+                    );
+                  })}
+                </View>
+              )}
+            </View>
 
-      <DashboardSection
-        title="Upcoming"
-        items={sections.upcoming}
-        emptyText="No upcoming reminders or open tasks."
-      />
+            {upcomingReminders.length > 0 || completedReminders.length > 0 ? (
+              <View>
+                <SectionHeader
+                  title="Upcoming & completed"
+                  rightText="Calendar"
+                  onRightPress={() => router.push('/(tabs)/calendar')}
+                />
+                <View style={styles.cardList}>
+                  {upcomingReminders.slice(0, 3).map((item) => (
+                    <ReminderCard
+                      key={item.id}
+                      reminder={item}
+                      onPress={() => router.push(`/reminders/${item.id}`)}
+                    />
+                  ))}
+                  {completedReminders.slice(0, 3).map((item) => (
+                    <ReminderCard
+                      key={item.id}
+                      reminder={item}
+                      onPress={() => router.push(`/reminders/${item.id}`)}
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
 
-      <DashboardSection
-        title="Recently Completed (7 days)"
-        items={sections.recentlyCompleted}
-        emptyText="No items completed in the last 7 days."
+      <SnoozeSheet
+        visible={Boolean(snoozeTarget)}
+        reminderTitle={snoozeTarget?.title ?? ''}
+        defaultMinutes={defaultSnoozeMinutes}
+        onClose={() => setSnoozeTarget(null)}
+        onConfirm={handleConfirmSnooze}
       />
-    </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.background,
   },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
+  greetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  kpiCard: {
+    flex: 1,
+  },
+  cardList: {
+    gap: 12,
   },
   centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-  },
-  quickActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  quickButton: {
-    flex: 1,
-    backgroundColor: colors.primary,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.sm,
+    paddingVertical: 40,
     alignItems: 'center',
   },
-  quickButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  quickButtonSecondary: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-  },
-  quickButtonSecondaryText: {
-    color: colors.primary,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  filterCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.xs + 2,
-  },
-  filterLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs + 2,
-  },
-  chip: {
-    paddingHorizontal: spacing.sm + 4,
-    paddingVertical: spacing.xs + 1,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceMuted,
-  },
-  chipActive: {
-    backgroundColor: colors.primarySoft,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-  chipTextActive: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  section: {
-    gap: spacing.sm,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTitle: {
-    ...typography.heading,
-  },
-  sectionCount: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  sectionList: {
-    gap: spacing.sm,
-  },
-  emptyBox: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    padding: spacing.md,
-  },
-  emptyText: {
-    ...typography.caption,
-  },
-  itemCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.xs + 2,
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  itemHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  typeBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  reminderBadge: {
-    backgroundColor: colors.primarySoft,
-  },
-  taskBadge: {
-    backgroundColor: colors.successSoft,
-  },
-  typeBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  reminderBadgeText: {
-    color: colors.primary,
-  },
-  taskBadgeText: {
-    color: colors.success,
-  },
-  priorityText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  itemTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  itemMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  metaText: {
-    ...typography.caption,
-  },
-  categoryChip: {
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  categoryText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  errorText: {
-    fontSize: 14,
-    color: colors.danger,
-  },
+  errorBanner: {},
 });

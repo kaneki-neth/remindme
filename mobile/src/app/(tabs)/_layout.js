@@ -1,28 +1,70 @@
+import { View } from 'react-native';
 import { Tabs } from 'expo-router';
-import { colors } from '../../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/ui';
+import { useTheme } from '../../theme';
+
+function TabIcon({ name, focused, colors }) {
+  return (
+    <View
+      style={{
+        width: 48,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: focused ? colors.primaryContainer : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <AppIcon
+        name={name}
+        size={21}
+        color={focused ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+      />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
+  const { colors, typography } = useTheme();
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
-        headerStyle: {
-          backgroundColor: colors.surface,
-        },
-        headerTintColor: colors.textPrimary,
-        headerShadowVisible: false,
+        headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarInactiveTintColor: colors.onSurfaceVariant,
+        tabBarIconStyle: {
+          width: 48,
+          height: 28,
+          marginBottom: 2,
+        },
+        tabBarLabelStyle: {
+          ...typography.labelSm,
+          fontSize: 11,
+        },
+        tabBarItemStyle: {
+          paddingTop: 4,
+          paddingBottom: 2,
+        },
         tabBarStyle: {
           backgroundColor: colors.surface,
-          borderTopColor: colors.border,
+          borderTopColor: colors.outlineVariant,
+          borderTopWidth: 1,
+          height: 66 + Math.max(insets.bottom, 6),
+          paddingBottom: Math.max(insets.bottom, 6),
         },
       }}
     >
       <Tabs.Screen
         name="dashboard"
         options={{
-          title: 'Dashboard',
-          tabBarLabel: 'Dashboard',
+          title: 'Home',
+          tabBarLabel: 'Home',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="home" focused={focused} colors={colors} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -30,6 +72,23 @@ export default function TabsLayout() {
         options={{
           title: 'Reminders',
           tabBarLabel: 'Reminders',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon
+              name={focused ? 'notifications_active' : 'notifications'}
+              focused={focused}
+              colors={colors}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="calendar"
+        options={{
+          title: 'Calendar',
+          tabBarLabel: 'Calendar',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="calendar_month" focused={focused} colors={colors} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -37,6 +96,9 @@ export default function TabsLayout() {
         options={{
           title: 'Tasks',
           tabBarLabel: 'Tasks',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="task_alt" focused={focused} colors={colors} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -44,6 +106,9 @@ export default function TabsLayout() {
         options={{
           title: 'Settings',
           tabBarLabel: 'Settings',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="settings" focused={focused} colors={colors} />
+          ),
         }}
       />
     </Tabs>

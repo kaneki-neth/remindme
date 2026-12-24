@@ -64,7 +64,8 @@ export default function NewReminderScreen() {
       initialValues={{ taskId: initialTaskId }}
       categories={categories}
       tasks={tasks}
-      submitLabel="Create Reminder"
+      titleText="New reminder"
+      submitLabel="Save"
       isSubmitting={isSubmitting}
       errors={errors}
       onSubmit={handleSubmit}

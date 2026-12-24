@@ -120,7 +120,8 @@ export default function EditReminderScreen() {
       }}
       categories={categories}
       tasks={tasks}
-      submitLabel="Save Changes"
+      titleText="Edit reminder"
+      submitLabel="Save"
       isSubmitting={isSubmitting}
       errors={errors}
       onSubmit={handleSubmit}

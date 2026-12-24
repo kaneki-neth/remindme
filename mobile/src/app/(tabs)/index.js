@@ -1,38 +1,85 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
+import {
+  AppIcon,
+  Button,
+  Chip,
+  EmptyState,
+  ScreenHeader,
+} from '../../components/ui';
 import { getDatabase } from '../../database/client';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
+import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
+import { listCategories } from '../../repositories/categoryRepository';
+import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRepository';
 import { listReminders } from '../../repositories/reminderRepository';
-import { colors, radii, spacing, typography } from '../../theme';
+import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
+import { useTheme } from '../../theme';
+import { isSameLocalDay } from '../../utils/datetime';
 
-const FILTERS = [
-  { key: REMINDER_STATUSES.ACTIVE, label: 'Active' },
+const STATE_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'today', label: 'Today' },
+  { key: 'acknowledged', label: 'Acknowledged' },
   { key: REMINDER_STATUSES.COMPLETED, label: 'Completed' },
   { key: REMINDER_STATUSES.ARCHIVED, label: 'Archived' },
 ];
 
 export default function RemindersScreen() {
-  const [filterStatus, setFilterStatus] = useState(REMINDER_STATUSES.ACTIVE);
+  const { colors, typography, radii, spacing } = useTheme();
+  const [stateFilter, setStateFilter] = useState('all');
+  const [categoryId, setCategoryId] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [reminders, setReminders] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [statusMap, setStatusMap] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const loadReminders = useCallback(async (status) => {
+  const loadData = useCallback(async () => {
     setError(null);
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const rows = await listReminders(db, { status });
-      setReminders(rows);
+      const [allRows, categoryRows] = await Promise.all([
+        listReminders(db, { status: null }),
+        listCategories(db),
+      ]);
+
+      const activeRows = allRows.filter(
+        (r) => r.status === REMINDER_STATUSES.ACTIVE
+      );
+      const entries = await Promise.all(
+        activeRows.map(async (r) => {
+          const [occ, snooze] = await Promise.all([
+            getLatestOccurrenceForReminder(db, r.id),
+            getLatestActiveSnooze(db, r.id),
+          ]);
+          return [
+            r.id,
+            {
+              isAcknowledged: occ?.status === OCCURRENCE_STATUSES.ACKNOWLEDGED,
+              isSnoozed: Boolean(snooze),
+            },
+          ];
+        })
+      );
+
+      setReminders(allRows);
+      setCategories(categoryRows);
+      setStatusMap(Object.fromEntries(entries));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load reminders.');
     } finally {
@@ -42,46 +89,147 @@ export default function RemindersScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadReminders(filterStatus);
-    }, [filterStatus, loadReminders])
+      loadData();
+    }, [loadData])
   );
 
+  const now = useMemo(() => new Date(), [reminders]);
+
+  const counts = useMemo(() => {
+    const active = reminders.filter((r) => r.status === REMINDER_STATUSES.ACTIVE);
+    const overdue = active.filter(
+      (r) => r.dueAtUtc && new Date(r.dueAtUtc).getTime() < now.getTime()
+    );
+    return { active: active.length, overdue: overdue.length };
+  }, [reminders, now]);
+
+  const filteredReminders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return reminders.filter((r) => {
+      if (stateFilter === REMINDER_STATUSES.COMPLETED) {
+        if (r.status !== REMINDER_STATUSES.COMPLETED) return false;
+      } else if (stateFilter === REMINDER_STATUSES.ARCHIVED) {
+        if (r.status !== REMINDER_STATUSES.ARCHIVED) return false;
+      } else {
+        if (r.status !== REMINDER_STATUSES.ACTIVE) return false;
+        const isOverdue = Boolean(
+          r.dueAtUtc && new Date(r.dueAtUtc).getTime() < now.getTime()
+        );
+        const isToday = Boolean(r.dueAtUtc && isSameLocalDay(r.dueAtUtc, now));
+        const meta = statusMap[r.id] ?? {};
+
+        if (stateFilter === 'overdue' && !isOverdue) return false;
+        if (stateFilter === 'today' && !isToday) return false;
+        if (stateFilter === 'acknowledged' && !meta.isAcknowledged) return false;
+      }
+
+      if (categoryId && r.categoryId !== categoryId) {
+        return false;
+      }
+
+      if (q) {
+        const hay = `${r.title} ${r.description ?? ''} ${r.categoryName ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [reminders, stateFilter, categoryId, searchQuery, statusMap, now]);
+
   return (
-    <View style={styles.screen}>
-      <View style={styles.topBar}>
-        <View style={styles.filterGroup}>
-          {FILTERS.map((filter) => {
-            const active = filterStatus === filter.key;
-            return (
-              <Pressable
-                key={filter.key}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-                onPress={() => setFilterStatus(filter.key)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    active && styles.filterChipTextActive,
-                  ]}
-                >
-                  {filter.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+    <SafeAreaView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
+      <ScreenHeader
+        title="Reminders"
+        subtitle={`${counts.active} active · ${counts.overdue} overdue`}
+        rightElement={
+          <Button
+            label="Add"
+            icon="add"
+            variant="primary"
+            size="sm"
+            onPress={() => router.push('/reminders/new')}
+          />
+        }
+      />
+
+      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm, marginBottom: spacing.md }}>
+        <View
+          style={[
+            styles.searchBox,
+            {
+              backgroundColor: colors.surfaceContainerLowest,
+              borderColor: colors.outlineVariant,
+              borderRadius: radii.pill,
+              paddingHorizontal: spacing.md,
+            },
+          ]}
+        >
+          <AppIcon name="search" size={18} color={colors.onSurfaceVariant} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search reminders"
+            placeholderTextColor={colors.onSurfaceVariant}
+            style={[
+              typography.bodyMd,
+              styles.searchInput,
+              { color: colors.onSurface },
+            ]}
+          />
         </View>
 
-        <Pressable
-          style={styles.addButton}
-          onPress={() => router.push('/reminders/new')}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
         >
-          <Text style={styles.addButtonText}>+ New</Text>
-        </Pressable>
+          {STATE_FILTERS.map((f) => (
+            <Chip
+              key={f.key}
+              label={f.label}
+              selected={stateFilter === f.key}
+              onPress={() => setStateFilter(f.key)}
+            />
+          ))}
+        </ScrollView>
+
+        {categories.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {categories.map((cat) => (
+              <Chip
+                key={cat.id}
+                label={cat.name}
+                tone="secondary"
+                selected={categoryId === cat.id}
+                onPress={() =>
+                  setCategoryId((prev) => (prev === cat.id ? null : cat.id))
+                }
+              />
+            ))}
+          </ScrollView>
+        ) : null}
       </View>
 
       {error ? (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>{error}</Text>
+        <View
+          style={{
+            marginHorizontal: spacing.lg,
+            marginBottom: spacing.sm,
+            backgroundColor: colors.errorContainer,
+            padding: spacing.md,
+            borderRadius: radii.md,
+          }}
+        >
+          <Text style={[typography.bodySm, { color: colors.onErrorContainer }]}>
+            {error}
+          </Text>
         </View>
       ) : null}
 
@@ -91,145 +239,75 @@ export default function RemindersScreen() {
         </View>
       ) : (
         <FlatList
-          data={reminders}
+          data={filteredReminders}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={
-            reminders.length === 0 ? styles.emptyContainer : styles.listContent
-          }
-          renderItem={({ item }) => (
-            <ReminderCard
-              reminder={item}
-              onPress={() => router.push(`/reminders/${item.id}`)}
-            />
-          )}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.lg,
+            paddingBottom: spacing.section,
+            gap: spacing.md,
+          }}
+          renderItem={({ item }) => {
+            const meta = statusMap[item.id] ?? {};
+            const isOverdue = Boolean(
+              item.status === REMINDER_STATUSES.ACTIVE &&
+                item.dueAtUtc &&
+                new Date(item.dueAtUtc).getTime() < now.getTime()
+            );
+            return (
+              <ReminderCard
+                reminder={item}
+                isOverdue={isOverdue}
+                isAcknowledged={meta.isAcknowledged}
+                isSnoozed={meta.isSnoozed}
+                onPress={() => router.push(`/reminders/${item.id}`)}
+              />
+            );
+          }}
           ListEmptyComponent={
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>
-                {filterStatus === REMINDER_STATUSES.ACTIVE
-                  ? 'No active reminders'
-                  : filterStatus === REMINDER_STATUSES.COMPLETED
-                    ? 'No completed reminders'
-                    : 'No archived reminders'}
-              </Text>
-              <Text style={styles.emptyBody}>
-                {filterStatus === REMINDER_STATUSES.ACTIVE
-                  ? 'Create a reminder to store it locally on this device. Works completely offline.'
-                  : filterStatus === REMINDER_STATUSES.COMPLETED
-                    ? 'Completed reminders will appear here after you mark them complete.'
-                    : 'Archived reminders will appear here when you archive them from their detail screen.'}
-              </Text>
-              {filterStatus === REMINDER_STATUSES.ACTIVE ? (
-                <Pressable
-                  style={styles.emptyButton}
-                  onPress={() => router.push('/reminders/new')}
-                >
-                  <Text style={styles.emptyButtonText}>Create Reminder</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <EmptyState
+              icon="notifications"
+              title="No matching reminders"
+              body={
+                searchQuery || categoryId || stateFilter !== 'all'
+                  ? 'Try clearing your search or filter chips.'
+                  : 'Create a reminder to store it locally on this device. Works 100% offline.'
+              }
+              actionLabel={stateFilter === 'all' ? 'Create reminder' : undefined}
+              onAction={
+                stateFilter === 'all'
+                  ? () => router.push('/reminders/new')
+                  : undefined
+              }
+            />
           }
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.background,
   },
-  topBar: {
+  searchBox: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderWidth: 1,
+    gap: 8,
+    height: 44,
   },
-  filterGroup: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  searchInput: {
+    flex: 1,
+    paddingVertical: 8,
   },
-  filterChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceMuted,
-  },
-  filterChipActive: {
-    backgroundColor: colors.primarySoft,
-  },
-  filterChipText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-  filterChipTextActive: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  addButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 4,
-    borderRadius: radii.sm,
-  },
-  addButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  errorBanner: {
-    backgroundColor: colors.dangerSoft,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  errorText: {
-    color: colors.danger,
-    fontSize: 13,
+  chipRow: {
+    gap: 8,
+    paddingVertical: 2,
   },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  listContent: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  emptyContainer: {
-    flexGrow: 1,
-    padding: spacing.lg,
-    justifyContent: 'center',
-  },
-  emptyCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  emptyTitle: {
-    ...typography.heading,
-  },
-  emptyBody: {
-    ...typography.body,
-  },
-  emptyButton: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.sm,
-    marginTop: spacing.xs,
-  },
-  emptyButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
   },
 });

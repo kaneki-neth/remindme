@@ -1,53 +1,42 @@
-export const colors = {
-  background: '#F7F8FA',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EEF1F6',
-  border: '#DCE1EA',
-  primary: '#1D4ED8',
-  primarySoft: '#DBEAFE',
-  textPrimary: '#111827',
-  textSecondary: '#4B5563',
-  textMuted: '#6B7280',
-  success: '#15803D',
-  successSoft: '#DCFCE7',
-  danger: '#B91C1C',
-  dangerSoft: '#FEE2E2',
-};
+import {
+  brandColors,
+  createTypography,
+  darkColors,
+  fontFamilies,
+  lightColors,
+  radii,
+  spacing,
+} from './tokens';
+import {
+  DEFAULT_SNOOZE_META_KEY,
+  getDefaultSnoozeMinutesPreference,
+  getThemeModePreference,
+  setDefaultSnoozeMinutesPreference,
+  setThemeModePreference,
+  THEME_MODE_META_KEY,
+  THEME_MODES,
+  ThemeProvider,
+  useTheme,
+} from './ThemeProvider';
 
-export const spacing = {
-  xs: 4,
-  sm: 8,
-  md: 16,
-  lg: 24,
-  xl: 32,
-};
+export const colors = lightColors;
+export const typography = createTypography(lightColors, false);
 
-export const radii = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  pill: 999,
-};
-
-export const typography = {
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  heading: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  body: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.textSecondary,
-  },
-  caption: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textMuted,
-  },
+export {
+  brandColors,
+  createTypography,
+  darkColors,
+  DEFAULT_SNOOZE_META_KEY,
+  fontFamilies,
+  getDefaultSnoozeMinutesPreference,
+  getThemeModePreference,
+  lightColors,
+  radii,
+  setDefaultSnoozeMinutesPreference,
+  setThemeModePreference,
+  spacing,
+  THEME_MODE_META_KEY,
+  THEME_MODES,
+  ThemeProvider,
+  useTheme,
 };

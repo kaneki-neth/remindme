@@ -1,0 +1,51 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+
+const ICON_MAP = {
+  home: 'home',
+  notifications: 'notifications-none',
+  notifications_active: 'notifications-active',
+  notifications_off: 'notifications-off',
+  calendar: 'calendar-today',
+  calendar_month: 'calendar-month',
+  task_alt: 'check-circle-outline',
+  check_circle: 'check-circle',
+  check: 'check',
+  settings: 'settings',
+  history: 'history',
+  add: 'add',
+  add_alert: 'add-alert',
+  close: 'close',
+  arrow_back: 'arrow-back',
+  chevron_right: 'chevron-right',
+  chevron_left: 'chevron-left',
+  search: 'search',
+  warning: 'warning-amber',
+  error: 'error-outline',
+  info: 'info-outline',
+  visibility: 'visibility',
+  snooze: 'snooze',
+  schedule: 'schedule',
+  repeat: 'repeat',
+  autorenew: 'autorenew',
+  edit: 'edit',
+  delete: 'delete-outline',
+  archive: 'archive',
+  unarchive: 'unarchive',
+  label: 'label-outline',
+  person: 'person-outline',
+  work: 'work-outline',
+  favorite: 'favorite-border',
+  account_balance_wallet: 'account-balance-wallet',
+  groups: 'groups',
+  shopping_bag: 'shopping-bag',
+  folder: 'folder-open',
+  lock: 'lock-outline',
+  sync: 'sync',
+  remove: 'remove',
+  event_repeat: 'event-repeat',
+};
+
+export function AppIcon({ name, size = 20, color, style }) {
+  const mappedName = ICON_MAP[name] ?? name ?? 'circle';
+  return <MaterialIcons name={mappedName} size={size} color={color} style={style} />;
+}

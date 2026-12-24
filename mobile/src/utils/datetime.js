@@ -53,3 +53,96 @@ export function formatDueDateTime(isoUtcString) {
     return date.toISOString();
   }
 }
+
+export function formatTimeOnly(isoUtcString, { hour12 = true } = {}) {
+  if (!isoUtcString) {
+    return '';
+  }
+  const date = new Date(isoUtcString);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  try {
+    return date.toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12,
+    });
+  } catch {
+    return date.toISOString().slice(11, 16);
+  }
+}
+
+export function formatShortDate(isoUtcString) {
+  if (!isoUtcString) {
+    return '';
+  }
+  const date = new Date(isoUtcString);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  try {
+    return date.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+    });
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+export function formatHeaderDate(date = new Date()) {
+  try {
+    return date.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+    });
+  } catch {
+    return date.toDateString();
+  }
+}
+
+export function getTimeOfDayGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour < 12) {
+    return 'Good morning';
+  }
+  if (hour < 18) {
+    return 'Good afternoon';
+  }
+  return 'Good evening';
+}
+
+export function isSameLocalDay(a, b) {
+  const dateA = a instanceof Date ? a : new Date(a);
+  const dateB = b instanceof Date ? b : new Date(b);
+  if (Number.isNaN(dateA.getTime()) || Number.isNaN(dateB.getTime())) {
+    return false;
+  }
+  return (
+    dateA.getFullYear() === dateB.getFullYear() &&
+    dateA.getMonth() === dateB.getMonth() &&
+    dateA.getDate() === dateB.getDate()
+  );
+}
+
+export function formatRelativeDueLabel(isoUtcString, now = new Date()) {
+  if (!isoUtcString) {
+    return 'No due date';
+  }
+  const date = new Date(isoUtcString);
+  if (Number.isNaN(date.getTime())) {
+    return 'Invalid date';
+  }
+  const timeStr = formatTimeOnly(isoUtcString);
+  if (isSameLocalDay(date, now)) {
+    return `Today at ${timeStr}`;
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (isSameLocalDay(date, tomorrow)) {
+    return `Tomorrow at ${timeStr}`;
+  }
+  return `${formatShortDate(isoUtcString)}, ${timeStr}`;
+}

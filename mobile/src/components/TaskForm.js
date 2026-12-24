@@ -9,19 +9,26 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { PRIORITY_OPTIONS, REMINDER_PRIORITIES } from '../domain/reminders/constants';
-import { colors, radii, spacing, typography } from '../theme';
-import { formatDueDateTime } from '../utils/datetime';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  PRIORITY_OPTIONS,
+  REMINDER_PRIORITIES,
+} from '../domain/reminders/constants';
+import { useTheme } from '../theme';
+import { formatShortDate, formatTimeOnly } from '../utils/datetime';
+import { AppIcon, Button, Card, Chip, ScreenHeader } from './ui';
 
 export function TaskForm({
   initialValues = {},
   categories = [],
-  submitLabel = 'Save Task',
+  titleText = 'New task',
+  submitLabel = 'Save',
   isSubmitting = false,
   errors = {},
   onSubmit,
   onCancel,
 }) {
+  const { colors, typography, radii, spacing } = useTheme();
   const [title, setTitle] = useState(initialValues.title ?? '');
   const [description, setDescription] = useState(initialValues.description ?? '');
   const [priority, setPriority] = useState(
@@ -50,7 +57,7 @@ export function TaskForm({
     setPickerMode('time');
   };
 
-  const handleValueChange = (_event, selectedDate) => {
+  const handlePickerChange = (_event, selectedDate) => {
     if (Platform.OS === 'android') {
       setPickerMode(null);
     }
@@ -70,306 +77,236 @@ export function TaskForm({
   };
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+    <SafeAreaView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      edges={['top', 'bottom']}
     >
-      <View style={styles.field}>
-        <Text style={styles.label}>Title *</Text>
-        <TextInput
-          style={[styles.input, errors.title && styles.inputError]}
-          value={title}
-          onChangeText={setTitle}
-          placeholder="What needs to get done?"
-          placeholderTextColor={colors.textMuted}
-          maxLength={200}
-        />
-        {errors.title ? <Text style={styles.errorText}>{errors.title}</Text> : null}
-      </View>
+      <ScreenHeader
+        title={titleText}
+        leftIcon="close"
+        leftLabel="Close"
+        onLeftPress={onCancel}
+        bordered
+        rightElement={
+          <Button
+            label={isSubmitting ? 'Saving…' : submitLabel}
+            variant="primary"
+            size="sm"
+            disabled={isSubmitting}
+            onPress={handleSubmit}
+          />
+        }
+      />
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Description</Text>
-        <TextInput
-          style={[styles.input, styles.textArea, errors.description && styles.inputError]}
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Optional notes or checklist details"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          textAlignVertical="top"
-          maxLength={2000}
-        />
-        {errors.description ? (
-          <Text style={styles.errorText}>{errors.description}</Text>
-        ) : null}
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Priority</Text>
-        <View style={styles.chipRow}>
-          {PRIORITY_OPTIONS.map((option) => {
-            const selected = priority === option.value;
-            return (
-              <Pressable
-                key={option.value}
-                style={[styles.chip, selected && styles.chipSelected]}
-                onPress={() => setPriority(option.value)}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Category</Text>
-        <View style={styles.chipRow}>
-          <Pressable
-            style={[styles.chip, categoryId === null && styles.chipSelected]}
-            onPress={() => setCategoryId(null)}
-          >
-            <Text style={[styles.chipText, categoryId === null && styles.chipTextSelected]}>
-              None
+      <ScrollView
+        contentContainerStyle={{
+          padding: spacing.lg,
+          gap: spacing.lg,
+          paddingBottom: spacing.section,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {errors.form ? (
+          <Card tone="error" bordered={false}>
+            <Text style={[typography.bodySm, { color: colors.onErrorContainer }]}>
+              {errors.form}
             </Text>
-          </Pressable>
-          {categories.map((category) => {
-            const selected = categoryId === category.id;
-            return (
-              <Pressable
-                key={category.id}
-                style={[styles.chip, selected && styles.chipSelected]}
-                onPress={() => setCategoryId(category.id)}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                  {category.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+          </Card>
+        ) : null}
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Due date & time (optional)</Text>
-        <View style={styles.dueBox}>
-          <Text style={styles.dueValue}>
-            {dueDate ? formatDueDateTime(dueDate.toISOString()) : 'No due date set'}
-          </Text>
-          <View style={styles.dueActions}>
-            <Pressable style={styles.secondaryButton} onPress={openDatePicker}>
-              <Text style={styles.secondaryButtonText}>
-                {dueDate
-                  ? Platform.OS === 'ios'
-                    ? 'Change Date & Time'
-                    : 'Set Date'
-                  : 'Add Due Date'}
+        <Card tone="low" style={{ gap: spacing.md }}>
+          <View style={{ gap: 6 }}>
+            <Text style={typography.labelMd}>Title</Text>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="What needs to be done?"
+              placeholderTextColor={colors.onSurfaceVariant}
+              maxLength={200}
+              style={[
+                typography.bodyLg,
+                styles.input,
+                {
+                  backgroundColor: colors.surfaceContainer,
+                  borderColor: errors.title
+                    ? colors.error
+                    : colors.outlineVariant,
+                  color: colors.onSurface,
+                  borderRadius: radii.md,
+                },
+              ]}
+            />
+            {errors.title ? (
+              <Text style={[typography.bodySm, { color: colors.error }]}>
+                {errors.title}
               </Text>
-            </Pressable>
-            {dueDate && Platform.OS === 'android' ? (
-              <Pressable style={styles.secondaryButton} onPress={openTimePicker}>
-                <Text style={styles.secondaryButtonText}>Set Time</Text>
-              </Pressable>
             ) : null}
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={typography.labelMd}>Description (optional)</Text>
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Notes or checklist context…"
+              placeholderTextColor={colors.onSurfaceVariant}
+              multiline
+              textAlignVertical="top"
+              maxLength={2000}
+              style={[
+                typography.bodyMd,
+                styles.textArea,
+                {
+                  backgroundColor: colors.surfaceContainer,
+                  borderColor: colors.outlineVariant,
+                  color: colors.onSurface,
+                  borderRadius: radii.md,
+                },
+              ]}
+            />
+          </View>
+        </Card>
+
+        <Card tone="low" style={{ gap: spacing.md }}>
+          <View style={styles.sectionRow}>
+            <Text style={typography.titleMd}>Due date (optional)</Text>
             {dueDate ? (
-              <Pressable
-                style={styles.clearButton}
-                onPress={() => {
-                  setDueDate(null);
-                  setPickerMode(null);
-                }}
-              >
-                <Text style={styles.clearButtonText}>Clear</Text>
+              <Pressable onPress={() => setDueDate(null)} hitSlop={8}>
+                <Text style={[typography.labelMd, { color: colors.error }]}>
+                  Clear
+                </Text>
               </Pressable>
             ) : null}
           </View>
-        </View>
 
-        {pickerMode && dueDate ? (
-          <View style={styles.pickerContainer}>
+          <View style={styles.dateRow}>
+            <Pressable
+              onPress={openDatePicker}
+              style={[
+                styles.dateTile,
+                {
+                  backgroundColor: colors.surfaceContainer,
+                  borderColor: colors.outlineVariant,
+                  borderRadius: radii.md,
+                },
+              ]}
+            >
+              <AppIcon name="calendar" size={18} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={typography.labelSm}>Date</Text>
+                <Text style={[typography.monoSm, { color: colors.onSurface }]}>
+                  {dueDate
+                    ? `${formatShortDate(dueDate.toISOString())}, ${dueDate.getFullYear()}`
+                    : 'Not set'}
+                </Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={openTimePicker}
+              style={[
+                styles.dateTile,
+                {
+                  backgroundColor: colors.surfaceContainer,
+                  borderColor: colors.outlineVariant,
+                  borderRadius: radii.md,
+                },
+              ]}
+            >
+              <AppIcon name="schedule" size={18} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={typography.labelSm}>Time</Text>
+                <Text style={[typography.monoSm, { color: colors.onSurface }]}>
+                  {dueDate ? formatTimeOnly(dueDate.toISOString()) : 'Not set'}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+
+          {pickerMode ? (
             <DateTimePicker
-              value={dueDate}
+              value={dueDate ?? new Date()}
               mode={pickerMode}
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onValueChange={handleValueChange}
+              onChange={handlePickerChange}
               onDismiss={() => setPickerMode(null)}
             />
-            {Platform.OS === 'ios' ? (
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => setPickerMode(null)}
-              >
-                <Text style={styles.secondaryButtonText}>Done</Text>
-              </Pressable>
-            ) : null}
+          ) : null}
+        </Card>
+
+        <Card tone="low" style={{ gap: spacing.md }}>
+          <View style={{ gap: spacing.sm }}>
+            <Text style={typography.labelMd}>Priority</Text>
+            <View style={styles.chipWrap}>
+              {PRIORITY_OPTIONS.map((opt) => (
+                <Chip
+                  key={opt.value}
+                  label={opt.label}
+                  selected={priority === opt.value}
+                  onPress={() => setPriority(opt.value)}
+                />
+              ))}
+            </View>
           </View>
-        ) : null}
-      </View>
 
-      {errors.form ? <Text style={styles.errorText}>{errors.form}</Text> : null}
-
-      <View style={styles.footer}>
-        {onCancel ? (
-          <Pressable style={styles.cancelButton} onPress={onCancel} disabled={isSubmitting}>
-            <Text style={styles.cancelButtonText}>Cancel</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          style={[styles.submitButton, isSubmitting && styles.disabledButton]}
-          onPress={handleSubmit}
-          disabled={isSubmitting}
-        >
-          <Text style={styles.submitButtonText}>
-            {isSubmitting ? 'Saving…' : submitLabel}
-          </Text>
-        </Pressable>
-      </View>
-    </ScrollView>
+          {categories.length > 0 ? (
+            <View style={{ gap: spacing.sm }}>
+              <Text style={typography.labelMd}>Category</Text>
+              <View style={styles.chipWrap}>
+                {categories.map((cat) => (
+                  <Chip
+                    key={cat.id}
+                    label={cat.name}
+                    tone="secondary"
+                    selected={categoryId === cat.id}
+                    onPress={() =>
+                      setCategoryId((prev) => (prev === cat.id ? null : cat.id))
+                    }
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </Card>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  field: {
-    gap: spacing.xs + 2,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
   },
   input: {
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 4,
-    fontSize: 15,
-    color: colors.textPrimary,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   textArea: {
-    minHeight: 96,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 84,
   },
-  inputError: {
-    borderColor: colors.danger,
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  errorText: {
-    fontSize: 13,
-    color: colors.danger,
+  dateRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  chipRow: {
+  dateTile: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    padding: 12,
+  },
+  chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  chip: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 4,
-  },
-  chipSelected: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  chipTextSelected: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  dueBox: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  dueValue: {
-    ...typography.body,
-    color: colors.textPrimary,
-  },
-  dueActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  secondaryButton: {
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 4,
-    borderRadius: radii.sm,
-  },
-  secondaryButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  clearButton: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs + 4,
-  },
-  clearButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.danger,
-  },
-  pickerContainer: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    padding: spacing.sm,
-    alignItems: 'flex-start',
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  cancelButton: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 4,
-    borderRadius: radii.sm,
-  },
-  cancelButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  submitButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 4,
-    borderRadius: radii.sm,
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    gap: 8,
   },
 });

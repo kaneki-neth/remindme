@@ -1,50 +1,115 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PRIORITY_LABELS, REMINDER_PRIORITIES } from '../domain/reminders/constants';
-import { TASK_STATUS_LABELS } from '../domain/tasks/constants';
-import { colors, radii, spacing, typography } from '../theme';
-import { formatDueDateTime } from '../utils/datetime';
+import {
+  PRIORITY_LABELS,
+  REMINDER_PRIORITIES,
+} from '../domain/reminders/constants';
+import { TASK_STATUSES } from '../domain/tasks/constants';
+import { useTheme } from '../theme';
+import { formatShortDate } from '../utils/datetime';
+import { AppIcon, Badge } from './ui';
 
-const PRIORITY_STYLES = {
-  [REMINDER_PRIORITIES.LOW]: { bg: colors.surfaceMuted, text: colors.textSecondary },
-  [REMINDER_PRIORITIES.NORMAL]: { bg: colors.primarySoft, text: colors.primary },
-  [REMINDER_PRIORITIES.HIGH]: { bg: '#FEF3C7', text: '#B45309' },
-  [REMINDER_PRIORITIES.URGENT]: { bg: colors.dangerSoft, text: colors.danger },
-};
+export function TaskCard({ task, linkedReminderTitle = null, onPress, onToggleComplete }) {
+  const { colors, typography, radii, spacing } = useTheme();
+  const isCompleted = task.status === TASK_STATUSES.COMPLETED;
 
-export function TaskCard({ task, onPress }) {
-  const priorityStyle = PRIORITY_STYLES[task.priority] ?? PRIORITY_STYLES.normal;
+  const priorityTone =
+    task.priority === REMINDER_PRIORITIES.URGENT
+      ? 'error'
+      : task.priority === REMINDER_PRIORITIES.HIGH
+        ? 'primary'
+        : task.priority === REMINDER_PRIORITIES.NORMAL
+          ? 'secondary'
+          : 'neutral';
+
+  const metaParts = [];
+  if (task.categoryName) {
+    metaParts.push(task.categoryName);
+  }
+  if (isCompleted) {
+    metaParts.push(
+      task.completedAtUtc
+        ? `Completed ${formatShortDate(task.completedAtUtc)}`
+        : 'Completed'
+    );
+  } else if (task.dueAtUtc) {
+    metaParts.push(`Due ${formatShortDate(task.dueAtUtc)}`);
+  }
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       onPress={onPress}
       accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.card,
+        {
+          backgroundColor: isCompleted
+            ? colors.surfaceContainer
+            : colors.surfaceContainerLow,
+          borderColor: colors.outlineVariant,
+          borderRadius: radii.lg,
+          padding: spacing.lg,
+          opacity: pressed ? 0.88 : 1,
+        },
+      ]}
     >
-      <View style={styles.headerRow}>
-        <Text style={styles.title} numberOfLines={2}>
-          {task.title}
-        </Text>
-        <View style={[styles.badge, { backgroundColor: priorityStyle.bg }]}>
-          <Text style={[styles.badgeText, { color: priorityStyle.text }]}>
-            {PRIORITY_LABELS[task.priority] ?? task.priority}
+      <Pressable
+        onPress={(e) => {
+          e.stopPropagation?.();
+          onToggleComplete?.(task);
+        }}
+        hitSlop={10}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: isCompleted }}
+        style={[
+          styles.checkbox,
+          {
+            borderColor: isCompleted ? colors.success : colors.outline,
+            backgroundColor: isCompleted ? colors.success : 'transparent',
+            borderRadius: radii.pill,
+          },
+        ]}
+      >
+        {isCompleted ? (
+          <AppIcon name="check" size={14} color={colors.onSuccess} />
+        ) : null}
+      </Pressable>
+
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={styles.titleRow}>
+          <Text
+            style={[
+              typography.titleMd,
+              { flex: 1 },
+              isCompleted && {
+                textDecorationLine: 'line-through',
+                color: colors.onSurfaceVariant,
+              },
+            ]}
+            numberOfLines={2}
+          >
+            {task.title}
           </Text>
+          {!isCompleted ? (
+            <Badge
+              label={PRIORITY_LABELS[task.priority] ?? task.priority}
+              tone={priorityTone}
+            />
+          ) : null}
         </View>
-      </View>
 
-      {task.description ? (
-        <Text style={styles.description} numberOfLines={2}>
-          {task.description}
-        </Text>
-      ) : null}
+        {metaParts.length > 0 ? (
+          <Text style={typography.bodySm}>{metaParts.join(' · ')}</Text>
+        ) : null}
 
-      <View style={styles.metaRow}>
-        <Text style={styles.metaText}>
-          {TASK_STATUS_LABELS[task.status] ?? task.status}
-          {task.dueAtUtc ? ` · ${formatDueDateTime(task.dueAtUtc)}` : ''}
-        </Text>
-        {task.categoryName ? (
-          <View style={styles.categoryChip}>
-            <Text style={styles.categoryText}>{task.categoryName}</Text>
+        {linkedReminderTitle && !isCompleted ? (
+          <View style={styles.linkedRow}>
+            <AppIcon name="notifications" size={14} color={colors.primary} />
+            <Text
+              style={[typography.labelSm, { color: colors.primary, flex: 1 }]}
+              numberOfLines={1}
+            >
+              Linked: {linkedReminderTitle}
+            </Text>
           </View>
         ) : null}
       </View>
@@ -54,59 +119,29 @@ export function TaskCard({ task, onPress }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  cardPressed: {
-    opacity: 0.85,
-  },
-  headerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: spacing.sm,
+    gap: 12,
+    borderWidth: 1,
   },
-  title: {
-    ...typography.heading,
-    flex: 1,
-  },
-  badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  description: {
-    ...typography.body,
-    fontSize: 14,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderWidth: 1.8,
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
+    justifyContent: 'center',
+    marginTop: 2,
   },
-  metaText: {
-    ...typography.caption,
-    flex: 1,
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  categoryChip: {
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  categoryText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
+  linkedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
   },
 });
