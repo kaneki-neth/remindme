@@ -87,7 +87,7 @@ export default function ReminderAlarmScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/(tabs)/dashboard');
+      router.replace('/(tabs)');
     }
   };
 

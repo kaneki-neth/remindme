@@ -58,7 +58,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="dashboard"
+        name="index"
         options={{
           title: 'Home',
           tabBarLabel: 'Home',
@@ -68,7 +68,7 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="index"
+        name="reminders"
         options={{
           title: 'Reminders',
           tabBarLabel: 'Reminders',
