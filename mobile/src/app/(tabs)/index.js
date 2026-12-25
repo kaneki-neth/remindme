@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,6 +11,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
 import { SnoozeSheet } from '../../components/SnoozeSheet';
+import { WalkthroughModal } from '../../components/WalkthroughModal';
 import {
   BrandMark,
   Button,
@@ -35,6 +36,10 @@ import {
   formatGreetingWithName,
   getLocalProfile,
 } from '../../features/profile/localProfile';
+import {
+  hasCompletedWalkthrough,
+  markWalkthroughCompleted,
+} from '../../features/onboarding/walkthroughState';
 import { getDefaultSnoozeMinutesPreference, useTheme } from '../../theme';
 import { formatHeaderDate } from '../../utils/datetime';
 
@@ -96,6 +101,7 @@ export default function DashboardScreen() {
   const [profile, setProfile] = useState(null);
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
   const [snoozeTarget, setSnoozeTarget] = useState(null);
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -150,6 +156,29 @@ export default function DashboardScreen() {
       loadDashboard();
     }, [loadDashboard])
   );
+
+  useEffect(() => {
+    let active = true;
+    hasCompletedWalkthrough(getDatabase())
+      .then((completed) => {
+        if (active && !completed) {
+          setShowWalkthrough(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCompleteWalkthrough = useCallback(async () => {
+    setShowWalkthrough(false);
+    try {
+      await markWalkthroughCompleted(getDatabase());
+    } catch {
+      // Best-effort persistence; do not block dismissing walkthrough.
+    }
+  }, []);
 
   const sections = useMemo(
     () => buildDashboardSections({ reminders, tasks }),
@@ -488,6 +517,13 @@ export default function DashboardScreen() {
         defaultMinutes={defaultSnoozeMinutes}
         onClose={() => setSnoozeTarget(null)}
         onConfirm={handleConfirmSnooze}
+      />
+
+      <WalkthroughModal
+        visible={showWalkthrough}
+        mode="onboarding"
+        onFinish={handleCompleteWalkthrough}
+        onSkip={handleCompleteWalkthrough}
       />
     </SafeAreaView>
   );

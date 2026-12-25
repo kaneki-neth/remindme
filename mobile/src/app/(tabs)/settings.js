@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { WalkthroughModal } from '../../components/WalkthroughModal';
 import {
   AppIcon,
   Badge,
@@ -91,6 +92,7 @@ export default function SettingsScreen() {
   });
   const [diagnostics, setDiagnostics] = useState(null);
   const [isReconciling, setIsReconciling] = useState(false);
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [error, setError] = useState(null);
 
   const loadSettings = useCallback(async () => {
@@ -681,6 +683,25 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
+        <Card
+          tone="low"
+          onPress={() => setShowWalkthrough(true)}
+          style={styles.navRowCard}
+        >
+          <AppIcon name="info" size={20} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={typography.titleMd}>App walkthrough</Text>
+            <Text style={[typography.bodySm, { marginTop: 2 }]}>
+              Replay the quick tour of RemindMe features
+            </Text>
+          </View>
+          <AppIcon
+            name="chevron_right"
+            size={20}
+            color={colors.onSurfaceVariant}
+          />
+        </Card>
+
         <Card tone="low" style={styles.navRowCard}>
           <BrandMark size={40} />
           <View style={{ flex: 1 }}>
@@ -692,6 +713,13 @@ export default function SettingsScreen() {
           <AppIcon name="info" size={22} color={colors.onSurfaceVariant} />
         </Card>
       </ScrollView>
+
+      <WalkthroughModal
+        visible={showWalkthrough}
+        mode="replay"
+        onFinish={() => setShowWalkthrough(false)}
+        onSkip={() => setShowWalkthrough(false)}
+      />
     </SafeAreaView>
   );
 }
