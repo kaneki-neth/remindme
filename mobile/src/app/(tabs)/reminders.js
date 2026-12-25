@@ -11,6 +11,7 @@ import {
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
+import { TourTarget } from '../../components/TourTarget';
 import {
   AppIcon,
   Button,
@@ -230,24 +231,26 @@ export default function RemindersScreen() {
           />
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {STATE_FILTERS.map((f) => (
-            <Chip
-              key={f.key}
-              label={
-                f.key === 'active_alerts' && counts.activeAlerts > 0
-                  ? `${f.label} (${counts.activeAlerts})`
-                  : f.label
-              }
-              selected={stateFilter === f.key}
-              onPress={() => setStateFilter(f.key)}
-            />
-          ))}
-        </ScrollView>
+        <TourTarget id="reminders-filters">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {STATE_FILTERS.map((f) => (
+              <Chip
+                key={f.key}
+                label={
+                  f.key === 'active_alerts' && counts.activeAlerts > 0
+                    ? `${f.label} (${counts.activeAlerts})`
+                    : f.label
+                }
+                selected={stateFilter === f.key}
+                onPress={() => setStateFilter(f.key)}
+              />
+            ))}
+          </ScrollView>
+        </TourTarget>
 
         {categories.length > 0 ? (
           <ScrollView

@@ -23,8 +23,10 @@ import {
 } from '@expo-google-fonts/radio-canada-big';
 import { FiraCode_500Medium } from '@expo-google-fonts/fira-code';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { TourOverlay } from '../components/TourOverlay';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getDatabase, initializeDatabase } from '../database/client';
+import { TourProvider } from '../features/onboarding/TourProvider';
 import {
   acknowledgeReminder,
   completeReminder,
@@ -90,6 +92,7 @@ function ThemedRootStack() {
         <Stack.Screen name="profile/index" />
       </Stack>
       <UpdateBanner />
+      <TourOverlay />
     </>
   );
 }
@@ -307,7 +310,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider db={getDatabase()} fontsLoaded={fontsLoaded}>
-        <ThemedRootStack />
+        <TourProvider>
+          <ThemedRootStack />
+        </TourProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

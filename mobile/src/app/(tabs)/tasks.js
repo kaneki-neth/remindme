@@ -9,6 +9,7 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TaskCard } from '../../components/TaskCard';
+import { TourTarget } from '../../components/TourTarget';
 import {
   EmptyState,
   IconButton,
@@ -88,19 +89,23 @@ export default function TasksScreen() {
       style={[styles.screen, { backgroundColor: colors.background }]}
       edges={['top']}
     >
-      <ScreenHeader
-        title="Tasks"
-        subtitle="Supporting checklist · Link reminders optionally"
-        rightElement={
-          <IconButton
-            icon="add"
-            variant="tinted"
-            size={42}
-            accessibilityLabel="Add task"
-            onPress={() => router.push('/tasks/new')}
-          />
-        }
-      />
+      <TourTarget id="tasks-header">
+        <ScreenHeader
+          title="Tasks"
+          subtitle="Supporting checklist · Link reminders optionally"
+          rightElement={
+            <TourTarget id="tasks-add-btn">
+              <IconButton
+                icon="add"
+                variant="tinted"
+                size={42}
+                accessibilityLabel="Add task"
+                onPress={() => router.push('/tasks/new')}
+              />
+            </TourTarget>
+          }
+        />
+      </TourTarget>
 
       {isLoading ? (
         <View style={styles.centered}>

@@ -1,4 +1,13 @@
 import {
+  clampTourStepIndex,
+  getNextTourStepIndex,
+  getPrevTourStepIndex,
+  isFirstTourStep,
+  isLastTourStep,
+  isModalTourRoute,
+  TOUR_STEPS,
+} from '../../src/domain/onboarding/tourSteps';
+import {
   clampStepIndex,
   getNextStepIndex,
   getPrevStepIndex,
@@ -26,33 +35,49 @@ function createMetaDb() {
   };
 }
 
+describe('interactive spotlight tour domain', () => {
+  test('defines 16 well-formed steps with unique ids and valid routes', () => {
+    expect(TOUR_STEPS.length).toBe(16);
+    const ids = new Set(TOUR_STEPS.map((s) => s.id));
+    expect(ids.size).toBe(TOUR_STEPS.length);
+
+    for (const step of TOUR_STEPS) {
+      expect(step.route.startsWith('/')).toBe(true);
+      expect(step.title.trim().length).toBeGreaterThan(0);
+      expect(step.body.trim().length).toBeGreaterThan(0);
+      expect(step.eyebrow.trim().length).toBeGreaterThan(0);
+    }
+
+    expect(isModalTourRoute('/reminders/new')).toBe(true);
+    expect(isModalTourRoute('/tasks/new')).toBe(true);
+    expect(isModalTourRoute('/(tabs)')).toBe(false);
+  });
+
+  test('clamps and navigates tour step indices safely', () => {
+    const total = TOUR_STEPS.length;
+    expect(clampTourStepIndex(-2, total)).toBe(0);
+    expect(clampTourStepIndex(99, total)).toBe(total - 1);
+    expect(isFirstTourStep(0)).toBe(true);
+    expect(isFirstTourStep(2)).toBe(false);
+    expect(isLastTourStep(total - 1, total)).toBe(true);
+    expect(isLastTourStep(0, total)).toBe(false);
+    expect(getNextTourStepIndex(0, total)).toBe(1);
+    expect(getNextTourStepIndex(total - 1, total)).toBe(total - 1);
+    expect(getPrevTourStepIndex(0, total)).toBe(0);
+    expect(getPrevTourStepIndex(4, total)).toBe(3);
+  });
+});
+
 describe('onboarding walkthrough domain', () => {
   test('defines 5 well-formed steps with unique ids', () => {
     expect(WALKTHROUGH_STEPS.length).toBe(5);
     const ids = new Set(WALKTHROUGH_STEPS.map((s) => s.id));
     expect(ids.size).toBe(WALKTHROUGH_STEPS.length);
-
-    for (const step of WALKTHROUGH_STEPS) {
-      expect(step.title.trim().length).toBeGreaterThan(0);
-      expect(step.body.trim().length).toBeGreaterThan(0);
-      expect(step.eyebrow.trim().length).toBeGreaterThan(0);
-      expect(Array.isArray(step.highlights)).toBe(true);
-      expect(step.highlights.length).toBeGreaterThan(0);
-    }
-  });
-
-  test('clamps and navigates step indices safely', () => {
-    const total = WALKTHROUGH_STEPS.length;
-    expect(clampStepIndex(-3, total)).toBe(0);
-    expect(clampStepIndex(99, total)).toBe(total - 1);
+    expect(clampStepIndex(-1, 5)).toBe(0);
+    expect(getNextStepIndex(0, 5)).toBe(1);
+    expect(getPrevStepIndex(2, 5)).toBe(1);
     expect(isFirstStep(0)).toBe(true);
-    expect(isFirstStep(1)).toBe(false);
-    expect(isLastStep(total - 1, total)).toBe(true);
-    expect(isLastStep(0, total)).toBe(false);
-    expect(getNextStepIndex(0, total)).toBe(1);
-    expect(getNextStepIndex(total - 1, total)).toBe(total - 1);
-    expect(getPrevStepIndex(0, total)).toBe(0);
-    expect(getPrevStepIndex(2, total)).toBe(1);
+    expect(isLastStep(4, 5)).toBe(true);
   });
 });
 

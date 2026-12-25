@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WalkthroughModal } from '../../components/WalkthroughModal';
+import { TourTarget } from '../../components/TourTarget';
 import {
   AppIcon,
   Badge,
@@ -21,6 +21,10 @@ import {
   SegmentedControl,
   ToggleRow,
 } from '../../components/ui';
+import {
+  useTour,
+  useTourScrollView,
+} from '../../features/onboarding/TourProvider';
 import { getDatabase } from '../../database/client';
 import { collectNotificationDiagnostics } from '../../features/notifications/diagnostics';
 import { runReliabilityCheckAndReconcile } from '../../features/notifications/reliability';
@@ -74,6 +78,8 @@ const PERMISSION_LABELS = {
 
 export default function SettingsScreen() {
   const { colors, typography, radii, spacing, themeMode, setThemeMode } = useTheme();
+  const tour = useTour();
+  const tourScroll = useTourScrollView('settings-scroll');
   const [profile, setProfile] = useState(null);
   const [showDetails, setShowDetails] = useState(true);
   const [presentationStyle, setPresentationStyle] = useState(
@@ -92,7 +98,6 @@ export default function SettingsScreen() {
   });
   const [diagnostics, setDiagnostics] = useState(null);
   const [isReconciling, setIsReconciling] = useState(false);
-  const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [error, setError] = useState(null);
 
   const loadSettings = useCallback(async () => {
@@ -283,6 +288,7 @@ export default function SettingsScreen() {
       <ScreenHeader title="Settings" />
 
       <ScrollView
+        {...tourScroll}
         contentContainerStyle={{
           paddingHorizontal: spacing.lg,
           paddingTop: spacing.xs,
@@ -683,24 +689,31 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
-        <Card
-          tone="low"
-          onPress={() => setShowWalkthrough(true)}
-          style={styles.navRowCard}
-        >
-          <AppIcon name="info" size={20} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={typography.titleMd}>App walkthrough</Text>
-            <Text style={[typography.bodySm, { marginTop: 2 }]}>
-              Replay the quick tour of RemindMe features
-            </Text>
-          </View>
-          <AppIcon
-            name="chevron_right"
-            size={20}
-            color={colors.onSurfaceVariant}
-          />
-        </Card>
+        <TourTarget id="settings-walkthrough-row">
+          <Card
+            tone="low"
+            onPress={() =>
+              tour?.startTour({
+                mode: 'replay',
+                startRoute: '/(tabs)/settings',
+              })
+            }
+            style={styles.navRowCard}
+          >
+            <AppIcon name="info" size={20} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={typography.titleMd}>App walkthrough</Text>
+              <Text style={[typography.bodySm, { marginTop: 2 }]}>
+                Replay the interactive guide to RemindMe
+              </Text>
+            </View>
+            <AppIcon
+              name="chevron_right"
+              size={20}
+              color={colors.onSurfaceVariant}
+            />
+          </Card>
+        </TourTarget>
 
         <Card tone="low" style={styles.navRowCard}>
           <BrandMark size={40} />
@@ -713,13 +726,6 @@ export default function SettingsScreen() {
           <AppIcon name="info" size={22} color={colors.onSurfaceVariant} />
         </Card>
       </ScrollView>
-
-      <WalkthroughModal
-        visible={showWalkthrough}
-        mode="replay"
-        onFinish={() => setShowWalkthrough(false)}
-        onSkip={() => setShowWalkthrough(false)}
-      />
     </SafeAreaView>
   );
 }

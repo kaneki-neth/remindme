@@ -11,7 +11,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
 import { SnoozeSheet } from '../../components/SnoozeSheet';
-import { WalkthroughModal } from '../../components/WalkthroughModal';
+import { TourTarget } from '../../components/TourTarget';
 import {
   BrandMark,
   Button,
@@ -36,10 +36,8 @@ import {
   formatGreetingWithName,
   getLocalProfile,
 } from '../../features/profile/localProfile';
-import {
-  hasCompletedWalkthrough,
-  markWalkthroughCompleted,
-} from '../../features/onboarding/walkthroughState';
+import { useTour } from '../../features/onboarding/TourProvider';
+import { hasCompletedWalkthrough } from '../../features/onboarding/walkthroughState';
 import { getDefaultSnoozeMinutesPreference, useTheme } from '../../theme';
 import { formatHeaderDate } from '../../utils/datetime';
 
@@ -95,13 +93,13 @@ function KpiCard({ label, count, tone, onPress }) {
 
 export default function DashboardScreen() {
   const { colors, typography, spacing } = useTheme();
+  const tour = useTour();
   const [reminders, setReminders] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [statusMap, setStatusMap] = useState({});
   const [profile, setProfile] = useState(null);
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
   const [snoozeTarget, setSnoozeTarget] = useState(null);
-  const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -162,23 +160,14 @@ export default function DashboardScreen() {
     hasCompletedWalkthrough(getDatabase())
       .then((completed) => {
         if (active && !completed) {
-          setShowWalkthrough(true);
+          tour?.startTour({ mode: 'onboarding', startRoute: '/(tabs)' });
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
-
-  const handleCompleteWalkthrough = useCallback(async () => {
-    setShowWalkthrough(false);
-    try {
-      await markWalkthroughCompleted(getDatabase());
-    } catch {
-      // Best-effort persistence; do not block dismissing walkthrough.
-    }
-  }, []);
+  }, [tour?.startTour]);
 
   const sections = useMemo(
     () => buildDashboardSections({ reminders, tasks }),
@@ -284,20 +273,22 @@ export default function DashboardScreen() {
         }}
       >
         <View style={styles.greetingRow}>
-          <Pressable
-            onPress={() => router.push('/profile')}
-            style={styles.greetingLeft}
-            accessibilityRole="button"
-            accessibilityLabel="Edit profile"
-          >
-            <BrandMark size={40} />
-            <View style={{ flex: 1 }}>
-              <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
-              <Text style={[typography.displayLg, { marginTop: 2 }]} numberOfLines={1}>
-                {formatGreetingWithName(new Date(), profile?.displayName)}
-              </Text>
-            </View>
-          </Pressable>
+          <TourTarget id="dashboard-greeting" style={{ flex: 1 }}>
+            <Pressable
+              onPress={() => router.push('/profile')}
+              style={styles.greetingLeft}
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+            >
+              <BrandMark size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
+                <Text style={[typography.displayLg, { marginTop: 2 }]} numberOfLines={1}>
+                  {formatGreetingWithName(new Date(), profile?.displayName)}
+                </Text>
+              </View>
+            </Pressable>
+          </TourTarget>
           <IconButton
             icon="history"
             onPress={() => router.push('/notifications/history')}
@@ -306,45 +297,49 @@ export default function DashboardScreen() {
           />
         </View>
 
-        <View style={styles.kpiRow}>
-          <KpiCard
-            label="Overdue"
-            count={overdueReminders.length}
-            tone="error"
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/reminders',
-                params: { filter: 'overdue' },
-              })
-            }
-          />
-          <KpiCard
-            label="Due today"
-            count={todayReminders.length}
-            tone="primary"
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/reminders',
-                params: { filter: 'today' },
-              })
-            }
-          />
-          <KpiCard
-            label="Upcoming"
-            count={upcomingReminders.length}
-            tone="neutral"
-            onPress={() => router.push('/(tabs)/calendar')}
-          />
-        </View>
+        <TourTarget id="dashboard-kpi">
+          <View style={styles.kpiRow}>
+            <KpiCard
+              label="Overdue"
+              count={overdueReminders.length}
+              tone="error"
+              onPress={() =>
+                router.push({
+                  pathname: '/(tabs)/reminders',
+                  params: { filter: 'overdue' },
+                })
+              }
+            />
+            <KpiCard
+              label="Due today"
+              count={todayReminders.length}
+              tone="primary"
+              onPress={() =>
+                router.push({
+                  pathname: '/(tabs)/reminders',
+                  params: { filter: 'today' },
+                })
+              }
+            />
+            <KpiCard
+              label="Upcoming"
+              count={upcomingReminders.length}
+              tone="neutral"
+              onPress={() => router.push('/(tabs)/calendar')}
+            />
+          </View>
+        </TourTarget>
 
-        <Button
-          label="Quick add reminder"
-          icon="add_alert"
-          variant="primary"
-          size="lg"
-          fullWidth
-          onPress={() => router.push('/reminders/new')}
-        />
+        <TourTarget id="dashboard-quick-add">
+          <Button
+            label="Quick add reminder"
+            icon="add_alert"
+            variant="primary"
+            size="lg"
+            fullWidth
+            onPress={() => router.push('/reminders/new')}
+          />
+        </TourTarget>
 
         {error ? (
           <View
@@ -517,13 +512,6 @@ export default function DashboardScreen() {
         defaultMinutes={defaultSnoozeMinutes}
         onClose={() => setSnoozeTarget(null)}
         onConfirm={handleConfirmSnooze}
-      />
-
-      <WalkthroughModal
-        visible={showWalkthrough}
-        mode="onboarding"
-        onFinish={handleCompleteWalkthrough}
-        onSkip={handleCompleteWalkthrough}
       />
     </SafeAreaView>
   );

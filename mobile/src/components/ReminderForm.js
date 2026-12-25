@@ -17,10 +17,12 @@ import {
   PRIORITY_OPTIONS,
   REMINDER_PRIORITIES,
 } from '../domain/reminders/constants';
+import { useTourScrollView } from '../features/onboarding/TourProvider';
 import { useTheme } from '../theme';
 import { formatShortDate, formatTimeOnly } from '../utils/datetime';
 import { NotificationRulesModal } from './NotificationRulesModal';
 import { RecurrenceModal } from './RecurrenceModal';
+import { TourTarget } from './TourTarget';
 import { AppIcon, Button, Card, Chip, ScreenHeader } from './ui';
 
 export function ReminderForm({
@@ -35,6 +37,7 @@ export function ReminderForm({
   onCancel,
 }) {
   const { colors, typography, radii, spacing } = useTheme();
+  const tourScroll = useTourScrollView('reminder-form-scroll');
 
   const [title, setTitle] = useState(initialValues.title ?? '');
   const [description, setDescription] = useState(initialValues.description ?? '');
@@ -126,17 +129,20 @@ export function ReminderForm({
         onLeftPress={onCancel}
         bordered
         rightElement={
-          <Button
-            label={isSubmitting ? 'Saving…' : submitLabel}
-            variant="primary"
-            size="sm"
-            disabled={isSubmitting}
-            onPress={handleSubmit}
-          />
+          <TourTarget id="reminder-form-save">
+            <Button
+              label={isSubmitting ? 'Saving…' : submitLabel}
+              variant="primary"
+              size="sm"
+              disabled={isSubmitting}
+              onPress={handleSubmit}
+            />
+          </TourTarget>
         }
       />
 
       <ScrollView
+        {...tourScroll}
         contentContainerStyle={{
           padding: spacing.lg,
           gap: spacing.lg,
@@ -153,61 +159,66 @@ export function ReminderForm({
         ) : null}
 
         <Card tone="low" style={{ gap: spacing.md }}>
-          <View style={{ gap: 6 }}>
-            <Text style={typography.labelMd}>Title</Text>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder="What do you need to remember?"
-              placeholderTextColor={colors.onSurfaceVariant}
-              maxLength={200}
-              style={[
-                typography.bodyLg,
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceContainer,
-                  borderColor: errors.title
-                    ? colors.error
-                    : colors.outlineVariant,
-                  color: colors.onSurface,
-                  borderRadius: radii.md,
-                },
-              ]}
-            />
-            {errors.title ? (
-              <Text style={[typography.bodySm, { color: colors.error }]}>
-                {errors.title}
-              </Text>
-            ) : null}
-          </View>
+          <TourTarget id="reminder-form-title">
+            <View style={{ gap: 6 }}>
+              <Text style={typography.labelMd}>Title</Text>
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                placeholder="What do you need to remember?"
+                placeholderTextColor={colors.onSurfaceVariant}
+                maxLength={200}
+                style={[
+                  typography.bodyLg,
+                  styles.input,
+                  {
+                    backgroundColor: colors.surfaceContainer,
+                    borderColor: errors.title
+                      ? colors.error
+                      : colors.outlineVariant,
+                    color: colors.onSurface,
+                    borderRadius: radii.md,
+                  },
+                ]}
+              />
+              {errors.title ? (
+                <Text style={[typography.bodySm, { color: colors.error }]}>
+                  {errors.title}
+                </Text>
+              ) : null}
+            </View>
+          </TourTarget>
 
-          <View style={{ gap: 6 }}>
-            <Text style={typography.labelMd}>Description (optional)</Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder="Add notes, portal links, or context…"
-              placeholderTextColor={colors.onSurfaceVariant}
-              multiline
-              textAlignVertical="top"
-              maxLength={2000}
-              style={[
-                typography.bodyMd,
-                styles.textArea,
-                {
-                  backgroundColor: colors.surfaceContainer,
-                  borderColor: errors.description
-                    ? colors.error
-                    : colors.outlineVariant,
-                  color: colors.onSurface,
-                  borderRadius: radii.md,
-                },
-              ]}
-            />
-          </View>
+          <TourTarget id="reminder-form-description">
+            <View style={{ gap: 6 }}>
+              <Text style={typography.labelMd}>Description (optional)</Text>
+              <TextInput
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Add notes, portal links, or context…"
+                placeholderTextColor={colors.onSurfaceVariant}
+                multiline
+                textAlignVertical="top"
+                maxLength={2000}
+                style={[
+                  typography.bodyMd,
+                  styles.textArea,
+                  {
+                    backgroundColor: colors.surfaceContainer,
+                    borderColor: errors.description
+                      ? colors.error
+                      : colors.outlineVariant,
+                    color: colors.onSurface,
+                    borderRadius: radii.md,
+                  },
+                ]}
+              />
+            </View>
+          </TourTarget>
         </Card>
 
-        <Card tone="low" style={{ gap: spacing.md }}>
+        <TourTarget id="reminder-form-datetime">
+          <Card tone="low" style={{ gap: spacing.md }}>
           <View style={styles.sectionTitleRow}>
             <Text style={typography.titleMd}>Schedule</Text>
             {dueDate ? (
@@ -292,9 +303,11 @@ export function ReminderForm({
               {errors.dueAtUtc}
             </Text>
           ) : null}
-        </Card>
+          </Card>
+        </TourTarget>
 
-        <Card tone="low" style={{ gap: spacing.md }}>
+        <TourTarget id="reminder-form-meta">
+          <Card tone="low" style={{ gap: spacing.md }}>
           <View style={{ gap: spacing.sm }}>
             <Text style={typography.labelMd}>Priority</Text>
             <View style={styles.chipWrap}>
@@ -362,76 +375,81 @@ export function ReminderForm({
               </View>
             </>
           ) : null}
-        </Card>
+          </Card>
+        </TourTarget>
 
         <View style={{ gap: spacing.sm }}>
           <Text style={typography.labelMd}>Advanced rules</Text>
 
-          <Card
-            tone="low"
-            onPress={() => setShowNotifModal(true)}
-            style={styles.navCard}
-          >
-            <View
-              style={[
-                styles.navIconWrap,
-                {
-                  backgroundColor: colors.primaryContainer,
-                  borderRadius: radii.pill,
-                },
-              ]}
+          <TourTarget id="reminder-form-notifications">
+            <Card
+              tone="low"
+              onPress={() => setShowNotifModal(true)}
+              style={styles.navCard}
             >
+              <View
+                style={[
+                  styles.navIconWrap,
+                  {
+                    backgroundColor: colors.primaryContainer,
+                    borderRadius: radii.pill,
+                  },
+                ]}
+              >
+                <AppIcon
+                  name="notifications_active"
+                  size={20}
+                  color={colors.onPrimaryContainer}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.titleMd}>Notification schedule</Text>
+                <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
+                  {notificationSummary}
+                </Text>
+              </View>
               <AppIcon
-                name="notifications_active"
-                size={20}
-                color={colors.onPrimaryContainer}
+                name="chevron_right"
+                size={22}
+                color={colors.onSurfaceVariant}
               />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={typography.titleMd}>Notification schedule</Text>
-              <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
-                {notificationSummary}
-              </Text>
-            </View>
-            <AppIcon
-              name="chevron_right"
-              size={22}
-              color={colors.onSurfaceVariant}
-            />
-          </Card>
+            </Card>
+          </TourTarget>
 
-          <Card
-            tone="low"
-            onPress={() => setShowRecurrenceModal(true)}
-            style={styles.navCard}
-          >
-            <View
-              style={[
-                styles.navIconWrap,
-                {
-                  backgroundColor: colors.secondaryContainer,
-                  borderRadius: radii.pill,
-                },
-              ]}
+          <TourTarget id="reminder-form-recurrence">
+            <Card
+              tone="low"
+              onPress={() => setShowRecurrenceModal(true)}
+              style={styles.navCard}
             >
+              <View
+                style={[
+                  styles.navIconWrap,
+                  {
+                    backgroundColor: colors.secondaryContainer,
+                    borderRadius: radii.pill,
+                  },
+                ]}
+              >
+                <AppIcon
+                  name="repeat"
+                  size={20}
+                  color={colors.onSecondaryContainer}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.titleMd}>Recurrence</Text>
+                <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
+                  {recurrenceSummary}
+                </Text>
+              </View>
               <AppIcon
-                name="repeat"
-                size={20}
-                color={colors.onSecondaryContainer}
+                name="chevron_right"
+                size={22}
+                color={colors.onSurfaceVariant}
               />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={typography.titleMd}>Recurrence</Text>
-              <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
-                {recurrenceSummary}
-              </Text>
-            </View>
-            <AppIcon
-              name="chevron_right"
-              size={22}
-              color={colors.onSurfaceVariant}
-            />
-          </Card>
+            </Card>
+          </TourTarget>
         </View>
       </ScrollView>
 

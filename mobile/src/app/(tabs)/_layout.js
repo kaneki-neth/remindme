@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from '../../components/ui';
@@ -26,13 +26,29 @@ function TabIcon({ name, focused, colors }) {
 }
 
 export default function TabsLayout() {
-  const { colors, typography } = useTheme();
+  const { colors, typography, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const rippleColor = isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(0, 0, 0, 0.12)';
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarButton: ({ style, children, ...props }) => (
+          <Pressable
+            {...props}
+            android_ripple={{
+              color: rippleColor,
+              borderless: true,
+              radius: 34,
+            }}
+            style={style}
+          >
+            {children}
+          </Pressable>
+        ),
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
         tabBarIconStyle: {

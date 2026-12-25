@@ -14,8 +14,10 @@ import {
   PRIORITY_OPTIONS,
   REMINDER_PRIORITIES,
 } from '../domain/reminders/constants';
+import { useTourScrollView } from '../features/onboarding/TourProvider';
 import { useTheme } from '../theme';
 import { formatShortDate, formatTimeOnly } from '../utils/datetime';
+import { TourTarget } from './TourTarget';
 import { AppIcon, Button, Card, Chip, ScreenHeader } from './ui';
 
 export function TaskForm({
@@ -29,6 +31,7 @@ export function TaskForm({
   onCancel,
 }) {
   const { colors, typography, radii, spacing } = useTheme();
+  const tourScroll = useTourScrollView('task-form-scroll');
   const [title, setTitle] = useState(initialValues.title ?? '');
   const [description, setDescription] = useState(initialValues.description ?? '');
   const [priority, setPriority] = useState(
@@ -99,6 +102,7 @@ export function TaskForm({
       />
 
       <ScrollView
+        {...tourScroll}
         contentContainerStyle={{
           padding: spacing.lg,
           gap: spacing.lg,
@@ -114,9 +118,10 @@ export function TaskForm({
           </Card>
         ) : null}
 
-        <Card tone="low" style={{ gap: spacing.md }}>
-          <View style={{ gap: 6 }}>
-            <Text style={typography.labelMd}>Title</Text>
+        <TourTarget id="task-form-title">
+          <Card tone="low" style={{ gap: spacing.md }}>
+            <View style={{ gap: 6 }}>
+              <Text style={typography.labelMd}>Title</Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
@@ -165,7 +170,8 @@ export function TaskForm({
               ]}
             />
           </View>
-        </Card>
+          </Card>
+        </TourTarget>
 
         <Card tone="low" style={{ gap: spacing.md }}>
           <View style={styles.sectionRow}>
