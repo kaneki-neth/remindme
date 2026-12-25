@@ -10,6 +10,7 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
+import { ReminderQuickActionsModal } from '../../components/ReminderQuickActionsModal';
 import { SnoozeSheet } from '../../components/SnoozeSheet';
 import { TourTarget } from '../../components/TourTarget';
 import {
@@ -28,6 +29,11 @@ import {
   completeReminder,
   snoozeReminder,
 } from '../../features/notifications/actions';
+import {
+  archiveReminder,
+  deleteReminder,
+  unarchiveReminder,
+} from '../../features/reminders/useCases';
 import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRepository';
 import { listReminders } from '../../repositories/reminderRepository';
 import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
@@ -100,6 +106,8 @@ export default function DashboardScreen() {
   const [profile, setProfile] = useState(null);
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
   const [snoozeTarget, setSnoozeTarget] = useState(null);
+  const [quickActionTarget, setQuickActionTarget] = useState(null);
+  const [isMutating, setIsMutating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -259,6 +267,45 @@ export default function DashboardScreen() {
     }
   };
 
+  const handleArchiveReminder = async (reminder) => {
+    setIsMutating(true);
+    try {
+      await archiveReminder(getDatabase(), reminder.id);
+      setQuickActionTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to archive reminder.');
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleUnarchiveReminder = async (reminder) => {
+    setIsMutating(true);
+    try {
+      await unarchiveReminder(getDatabase(), reminder.id);
+      setQuickActionTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to unarchive reminder.');
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleDeleteReminder = async (reminder) => {
+    setIsMutating(true);
+    try {
+      await deleteReminder(getDatabase(), reminder.id);
+      setQuickActionTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete reminder.');
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
   return (
     <SafeAreaView
       style={[styles.screen, { backgroundColor: colors.background }]}
@@ -396,6 +443,7 @@ export default function DashboardScreen() {
                         snoozedUntilUtc={meta.snoozedUntilUtc}
                         showActions
                         onPress={() => router.push(`/reminders/${item.id}`)}
+                        onLongPress={() => setQuickActionTarget(item)}
                         onAcknowledge={() => handleAcknowledge(item.id)}
                         onSnooze={() => setSnoozeTarget(item)}
                         onComplete={() => handleComplete(item.id)}
@@ -428,6 +476,7 @@ export default function DashboardScreen() {
                         snoozedUntilUtc={meta.snoozedUntilUtc}
                         showActions
                         onPress={() => router.push(`/reminders/${item.id}`)}
+                        onLongPress={() => setQuickActionTarget(item)}
                         onAcknowledge={() => handleAcknowledge(item.id)}
                         onSnooze={() => setSnoozeTarget(item)}
                         onComplete={() => handleComplete(item.id)}
@@ -467,6 +516,7 @@ export default function DashboardScreen() {
                             : null
                         }
                         onPress={() => router.push(`/reminders/${item.id}`)}
+                        onLongPress={() => setQuickActionTarget(item)}
                         onAcknowledge={() => handleAcknowledge(item.id)}
                         onSnooze={() => setSnoozeTarget(item)}
                         onComplete={() => handleComplete(item.id)}
@@ -490,6 +540,7 @@ export default function DashboardScreen() {
                       key={item.id}
                       reminder={item}
                       onPress={() => router.push(`/reminders/${item.id}`)}
+                      onLongPress={() => setQuickActionTarget(item)}
                     />
                   ))}
                   {completedReminders.slice(0, 3).map((item) => (
@@ -497,6 +548,7 @@ export default function DashboardScreen() {
                       key={item.id}
                       reminder={item}
                       onPress={() => router.push(`/reminders/${item.id}`)}
+                      onLongPress={() => setQuickActionTarget(item)}
                     />
                   ))}
                 </View>
@@ -512,6 +564,16 @@ export default function DashboardScreen() {
         defaultMinutes={defaultSnoozeMinutes}
         onClose={() => setSnoozeTarget(null)}
         onConfirm={handleConfirmSnooze}
+      />
+
+      <ReminderQuickActionsModal
+        visible={Boolean(quickActionTarget)}
+        reminder={quickActionTarget}
+        isBusy={isMutating}
+        onClose={() => setQuickActionTarget(null)}
+        onArchive={handleArchiveReminder}
+        onUnarchive={handleUnarchiveReminder}
+        onDelete={handleDeleteReminder}
       />
     </SafeAreaView>
   );

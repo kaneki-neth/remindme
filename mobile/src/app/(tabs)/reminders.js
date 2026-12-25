@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +12,7 @@ import {
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
+import { ReminderQuickActionsModal } from '../../components/ReminderQuickActionsModal';
 import { TourTarget } from '../../components/TourTarget';
 import {
   AppIcon,
@@ -23,6 +25,11 @@ import { getDatabase } from '../../database/client';
 import { isUpcomingActiveSnooze } from '../../domain/notifications/snooze';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
+import {
+  archiveReminder,
+  deleteReminder,
+  unarchiveReminder,
+} from '../../features/reminders/useCases';
 import { listCategories } from '../../repositories/categoryRepository';
 import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRepository';
 import { listReminders } from '../../repositories/reminderRepository';
@@ -52,10 +59,13 @@ export default function RemindersScreen() {
       : 'all'
   );
   const [categoryId, setCategoryId] = useState(null);
+  const [showCategoryFilter, setShowCategoryFilter] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [reminders, setReminders] = useState([]);
   const [categories, setCategories] = useState([]);
   const [statusMap, setStatusMap] = useState({});
+  const [quickActionTarget, setQuickActionTarget] = useState(null);
+  const [isMutating, setIsMutating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -112,6 +122,45 @@ export default function RemindersScreen() {
       loadData();
     }, [loadData])
   );
+
+  const handleArchiveReminder = async (reminder) => {
+    setIsMutating(true);
+    try {
+      await archiveReminder(getDatabase(), reminder.id);
+      setQuickActionTarget(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to archive reminder.');
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleUnarchiveReminder = async (reminder) => {
+    setIsMutating(true);
+    try {
+      await unarchiveReminder(getDatabase(), reminder.id);
+      setQuickActionTarget(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to unarchive reminder.');
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleDeleteReminder = async (reminder) => {
+    setIsMutating(true);
+    try {
+      await deleteReminder(getDatabase(), reminder.id);
+      setQuickActionTarget(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete reminder.');
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
   const now = useMemo(() => new Date(), [reminders]);
 
@@ -181,6 +230,11 @@ export default function RemindersScreen() {
     return matched;
   }, [reminders, stateFilter, categoryId, searchQuery, statusMap, now]);
 
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.id === categoryId) ?? null,
+    [categories, categoryId]
+  );
+
   const headerSubtitle =
     counts.activeAlerts > 0
       ? `${counts.active} active · ${counts.activeAlerts} reminding · ${counts.overdue} overdue`
@@ -206,30 +260,143 @@ export default function RemindersScreen() {
       />
 
       <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm, marginBottom: spacing.md }}>
-        <View
-          style={[
-            styles.searchBox,
-            {
-              backgroundColor: colors.surfaceContainerLowest,
-              borderColor: colors.outlineVariant,
-              borderRadius: radii.pill,
-              paddingHorizontal: spacing.md,
-            },
-          ]}
-        >
-          <AppIcon name="search" size={18} color={colors.onSurfaceVariant} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search reminders"
-            placeholderTextColor={colors.onSurfaceVariant}
+        <View style={styles.searchRow}>
+          <View
             style={[
-              typography.bodyMd,
-              styles.searchInput,
-              { color: colors.onSurface },
+              styles.searchBox,
+              {
+                flex: 1,
+                backgroundColor: colors.surfaceContainerLowest,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.pill,
+                paddingHorizontal: spacing.md,
+              },
             ]}
-          />
+          >
+            <AppIcon name="search" size={18} color={colors.onSurfaceVariant} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search reminders"
+              placeholderTextColor={colors.onSurfaceVariant}
+              style={[
+                typography.bodyMd,
+                styles.searchInput,
+                { color: colors.onSurface },
+              ]}
+            />
+          </View>
+
+          {categories.length > 0 ? (
+            <Pressable
+              onPress={() => setShowCategoryFilter((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter by category"
+              style={({ pressed }) => [
+                styles.categoryBtn,
+                {
+                  backgroundColor: selectedCategory
+                    ? colors.secondaryContainer
+                    : colors.surfaceContainerLow,
+                  borderColor: selectedCategory
+                    ? 'transparent'
+                    : colors.outlineVariant,
+                  borderRadius: radii.pill,
+                  paddingHorizontal: spacing.md,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <AppIcon
+                name="label"
+                size={16}
+                color={
+                  selectedCategory
+                    ? colors.onSecondaryContainer
+                    : colors.onSurfaceVariant
+                }
+              />
+              <Text
+                style={[
+                  typography.labelMd,
+                  {
+                    color: selectedCategory
+                      ? colors.onSecondaryContainer
+                      : colors.onSurfaceVariant,
+                    maxWidth: 88,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {selectedCategory ? selectedCategory.name : 'Category'}
+              </Text>
+              {selectedCategory ? (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    setCategoryId(null);
+                  }}
+                  hitSlop={8}
+                  accessibilityLabel="Clear category filter"
+                >
+                  <AppIcon
+                    name="close"
+                    size={16}
+                    color={colors.onSecondaryContainer}
+                  />
+                </Pressable>
+              ) : (
+                <View
+                  style={{
+                    transform: [{ rotate: showCategoryFilter ? '90deg' : '0deg' }],
+                  }}
+                >
+                  <AppIcon
+                    name="chevron_right"
+                    size={16}
+                    color={colors.onSurfaceVariant}
+                  />
+                </View>
+              )}
+            </Pressable>
+          ) : null}
         </View>
+
+        {showCategoryFilter && categories.length > 0 ? (
+          <View
+            style={[
+              styles.categoryTray,
+              {
+                backgroundColor: colors.surfaceContainerLow,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.lg,
+                padding: spacing.sm,
+              },
+            ]}
+          >
+            <Chip
+              label="All categories"
+              tone="secondary"
+              selected={categoryId === null}
+              onPress={() => {
+                setCategoryId(null);
+                setShowCategoryFilter(false);
+              }}
+            />
+            {categories.map((cat) => (
+              <Chip
+                key={cat.id}
+                label={cat.name}
+                tone="secondary"
+                selected={categoryId === cat.id}
+                onPress={() => {
+                  setCategoryId((prev) => (prev === cat.id ? null : cat.id));
+                  setShowCategoryFilter(false);
+                }}
+              />
+            ))}
+          </View>
+        ) : null}
 
         <TourTarget id="reminders-filters">
           <ScrollView
@@ -251,26 +418,6 @@ export default function RemindersScreen() {
             ))}
           </ScrollView>
         </TourTarget>
-
-        {categories.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            {categories.map((cat) => (
-              <Chip
-                key={cat.id}
-                label={cat.name}
-                tone="secondary"
-                selected={categoryId === cat.id}
-                onPress={() =>
-                  setCategoryId((prev) => (prev === cat.id ? null : cat.id))
-                }
-              />
-            ))}
-          </ScrollView>
-        ) : null}
       </View>
 
       {error ? (
@@ -317,6 +464,7 @@ export default function RemindersScreen() {
                 isSnoozed={meta.isSnoozed}
                 snoozedUntilUtc={meta.snoozedUntilUtc}
                 onPress={() => router.push(`/reminders/${item.id}`)}
+                onLongPress={() => setQuickActionTarget(item)}
               />
             );
           }}
@@ -349,6 +497,16 @@ export default function RemindersScreen() {
           }
         />
       )}
+
+      <ReminderQuickActionsModal
+        visible={Boolean(quickActionTarget)}
+        reminder={quickActionTarget}
+        isBusy={isMutating}
+        onClose={() => setQuickActionTarget(null)}
+        onArchive={handleArchiveReminder}
+        onUnarchive={handleUnarchiveReminder}
+        onDelete={handleDeleteReminder}
+      />
     </SafeAreaView>
   );
 }
@@ -357,12 +515,30 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     gap: 8,
     height: 44,
+  },
+  categoryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    height: 44,
+  },
+  categoryTray: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    borderWidth: 1,
   },
   searchInput: {
     flex: 1,

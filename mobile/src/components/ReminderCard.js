@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import {
   PRIORITY_LABELS,
   REMINDER_PRIORITIES,
@@ -39,6 +39,7 @@ function getStatusBadge(reminder, { isOverdue, isAcknowledged, isSnoozed }) {
 export function ReminderCard({
   reminder,
   onPress,
+  onLongPress,
   isOverdue = false,
   isAcknowledged = false,
   isSnoozed = false,
@@ -74,9 +75,22 @@ export function ReminderCard({
     metaParts.push(`${PRIORITY_LABELS[reminder.priority] ?? reminder.priority} priority`);
   }
 
+  const handleLongPress = onLongPress
+    ? () => {
+        try {
+          Vibration.vibrate(25);
+        } catch {
+          // Ignore if vibration is unavailable on device.
+        }
+        onLongPress();
+      }
+    : undefined;
+
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={handleLongPress}
+      delayLongPress={320}
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.card,

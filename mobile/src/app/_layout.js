@@ -89,6 +89,7 @@ function ThemedRootStack() {
         <Stack.Screen name="categories/index" />
         <Stack.Screen name="notifications/history" />
         <Stack.Screen name="notifications/appearance" />
+        <Stack.Screen name="notifications/settings" />
         <Stack.Screen name="profile/index" />
       </Stack>
       <UpdateBanner />
