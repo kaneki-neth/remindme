@@ -14,7 +14,6 @@ import { ReminderQuickActionsModal } from '../../components/ReminderQuickActions
 import { SnoozeSheet } from '../../components/SnoozeSheet';
 import { TourTarget } from '../../components/TourTarget';
 import {
-  BrandMark,
   Button,
   EmptyState,
   IconButton,
@@ -339,32 +338,29 @@ export default function DashboardScreen() {
           <TourTarget id="dashboard-greeting" style={{ flex: 1 }}>
             <Pressable
               onPress={() => router.push('/profile')}
-              style={styles.greetingLeft}
+              style={{ flex: 1 }}
               accessibilityRole="button"
               accessibilityLabel="Edit profile"
             >
-              <BrandMark size={36} />
-              <View style={{ flex: 1 }}>
-                <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
-                <Text
-                  style={[
-                    typography.displayLg,
-                    greetingFontStyle,
-                    { marginTop: 2 },
-                  ]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {greetingText}
-                </Text>
-              </View>
+              <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
+              <Text
+                style={[
+                  typography.displayLg,
+                  greetingFontStyle,
+                  { marginTop: 2 },
+                ]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {greetingText}
+              </Text>
             </Pressable>
           </TourTarget>
           <IconButton
             icon="history"
             onPress={() => router.push('/notifications/history')}
             accessibilityLabel="Notification history"
-            size={38}
+            size={40}
           />
         </View>
 

@@ -17,7 +17,7 @@ export const TOUR_STEPS = [
     targetId: 'dashboard-greeting',
     eyebrow: 'Home · Profile',
     title: 'Your personal greeting',
-    body: 'Tap your greeting or the R mark anytime to add your name so RemindMe greets you personally.',
+    body: 'Tap your greeting anytime to add your name so RemindMe greets you personally.',
     icon: 'person',
   },
   {
