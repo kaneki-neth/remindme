@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import {
   Modal,
   Platform,
@@ -44,10 +45,14 @@ export function TourOverlay() {
   const atStart = isFirstTourStep(stepIndex);
   const atEnd = isLastTourStep(stepIndex, totalSteps);
 
-  // On Android with statusBarTranslucent, the Modal starts at y = 0 behind the
-  // status bar while measureInWindow reports y relative to below the status bar.
+  // In Android Expo Go (non-edge-to-edge host), measureInWindow reports y
+  // relative to below the status bar while <Modal statusBarTranslucent> starts
+  // behind it. In standalone/EAS builds (edge-to-edge), both share y = 0.
+  const isExpoGo =
+    Constants.executionEnvironment === 'storeClient' ||
+    Constants.appOwnership === 'expo';
   const statusBarOffset =
-    Platform.OS === 'android'
+    Platform.OS === 'android' && isExpoGo
       ? (StatusBar.currentHeight ?? insets.top ?? 0)
       : 0;
   const fullH = windowH + statusBarOffset;
@@ -223,10 +228,10 @@ export function TourOverlay() {
               onPress={skipTour}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel={mode === 'replay' ? 'Close tour' : 'Skip tour'}
+              accessibilityLabel="Skip tour"
             >
               <Text style={[typography.labelMd, { color: colors.primary }]}>
-                {mode === 'replay' ? 'Close' : 'Skip'}
+                Skip
               </Text>
             </Pressable>
           </View>
