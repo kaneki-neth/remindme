@@ -10,8 +10,6 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { formatRepeatSummary } from '../domain/notifications/repeatPlanner';
-import { formatRecurrenceSummary } from '../domain/recurrence/calculator';
 import { REPEAT_END_CONDITIONS } from '../domain/recurrence/constants';
 import {
   PRIORITY_OPTIONS,
@@ -20,8 +18,10 @@ import {
 import { useTourScrollView } from '../features/onboarding/TourProvider';
 import { useTheme } from '../theme';
 import { formatShortDate, formatTimeOnly } from '../utils/datetime';
-import { NotificationRulesModal } from './NotificationRulesModal';
-import { RecurrenceModal } from './RecurrenceModal';
+import {
+  formatCombinedScheduleRulesSummary,
+  RepeatAndAlertsModal,
+} from './RepeatAndAlertsModal';
 import { TourTarget } from './TourTarget';
 import { AppIcon, Button, Card, Chip, ScreenHeader } from './ui';
 
@@ -55,8 +55,7 @@ export function ReminderForm({
   );
 
   const [pickerMode, setPickerMode] = useState(null);
-  const [showNotifModal, setShowNotifModal] = useState(false);
-  const [showRecurrenceModal, setShowRecurrenceModal] = useState(false);
+  const [showScheduleRulesModal, setShowScheduleRulesModal] = useState(false);
 
   const openDatePicker = () => {
     if (!dueDate) {
@@ -87,22 +86,10 @@ export function ReminderForm({
     }
   };
 
-  const notificationSummary = useMemo(() => {
-    if (
-      !repeatConfig ||
-      repeatConfig.endCondition === REPEAT_END_CONDITIONS.NONE
-    ) {
-      return 'Alert at due time';
-    }
-    return formatRepeatSummary(repeatConfig) || 'Interval repeating';
-  }, [repeatConfig]);
-
-  const recurrenceSummary = useMemo(() => {
-    if (!recurrence) {
-      return 'Does not repeat';
-    }
-    return formatRecurrenceSummary(recurrence);
-  }, [recurrence]);
+  const scheduleRulesSummary = useMemo(
+    () => formatCombinedScheduleRulesSummary(recurrence, repeatConfig),
+    [recurrence, repeatConfig]
+  );
 
   const handleSubmit = () => {
     onSubmit({
@@ -379,12 +366,12 @@ export function ReminderForm({
         </TourTarget>
 
         <View style={{ gap: spacing.sm }}>
-          <Text style={typography.labelMd}>Advanced rules</Text>
+          <Text style={typography.labelMd}>Repeat & follow-up alerts</Text>
 
-          <TourTarget id="reminder-form-notifications">
+          <TourTarget id="reminder-form-schedule-rules">
             <Card
               tone="low"
-              onPress={() => setShowNotifModal(true)}
+              onPress={() => setShowScheduleRulesModal(true)}
               style={styles.navCard}
             >
               <View
@@ -397,50 +384,15 @@ export function ReminderForm({
                 ]}
               >
                 <AppIcon
-                  name="notifications_active"
+                  name="event_repeat"
                   size={20}
                   color={colors.onPrimaryContainer}
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={typography.titleMd}>Notification schedule</Text>
+                <Text style={typography.titleMd}>Repeat & follow-up alerts</Text>
                 <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
-                  {notificationSummary}
-                </Text>
-              </View>
-              <AppIcon
-                name="chevron_right"
-                size={22}
-                color={colors.onSurfaceVariant}
-              />
-            </Card>
-          </TourTarget>
-
-          <TourTarget id="reminder-form-recurrence">
-            <Card
-              tone="low"
-              onPress={() => setShowRecurrenceModal(true)}
-              style={styles.navCard}
-            >
-              <View
-                style={[
-                  styles.navIconWrap,
-                  {
-                    backgroundColor: colors.secondaryContainer,
-                    borderRadius: radii.pill,
-                  },
-                ]}
-              >
-                <AppIcon
-                  name="repeat"
-                  size={20}
-                  color={colors.onSecondaryContainer}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={typography.titleMd}>Recurrence</Text>
-                <Text style={[typography.bodySm, { marginTop: 2 }]} numberOfLines={2}>
-                  {recurrenceSummary}
+                  {scheduleRulesSummary}
                 </Text>
               </View>
               <AppIcon
@@ -453,19 +405,16 @@ export function ReminderForm({
         </View>
       </ScrollView>
 
-      <NotificationRulesModal
-        visible={showNotifModal}
-        initialRepeatConfig={repeatConfig}
-        onClose={() => setShowNotifModal(false)}
-        onApply={setRepeatConfig}
-      />
-
-      <RecurrenceModal
-        visible={showRecurrenceModal}
+      <RepeatAndAlertsModal
+        visible={showScheduleRulesModal}
         initialRecurrence={recurrence}
+        initialRepeatConfig={repeatConfig}
         dueDate={dueDate}
-        onClose={() => setShowRecurrenceModal(false)}
-        onApply={setRecurrence}
+        onClose={() => setShowScheduleRulesModal(false)}
+        onApply={({ recurrence: nextRec, repeatConfig: nextRepeat }) => {
+          setRecurrence(nextRec);
+          setRepeatConfig(nextRepeat);
+        }}
       />
     </SafeAreaView>
   );

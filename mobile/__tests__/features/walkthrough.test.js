@@ -36,8 +36,8 @@ function createMetaDb() {
 }
 
 describe('interactive spotlight tour domain', () => {
-  test('defines 16 well-formed steps with unique ids and valid routes', () => {
-    expect(TOUR_STEPS.length).toBe(16);
+  test('defines 15 well-formed steps with unique ids and valid routes', () => {
+    expect(TOUR_STEPS.length).toBe(15);
     const ids = new Set(TOUR_STEPS.map((s) => s.id));
     expect(ids.size).toBe(TOUR_STEPS.length);
 

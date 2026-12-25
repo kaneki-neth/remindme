@@ -337,7 +337,7 @@ export default function RemindersScreen() {
                   ? 'When you set a reminder to Remind me again, your scheduled follow-up will appear here.'
                   : searchQuery || categoryId || stateFilter !== 'all'
                     ? 'Try clearing your search or filter chips.'
-                    : 'Create a reminder to store it locally on this device. Works 100% offline.'
+                    : 'Create your first reminder and it will appear right here.'
               }
               actionLabel={stateFilter === 'all' ? 'Create reminder' : undefined}
               onAction={

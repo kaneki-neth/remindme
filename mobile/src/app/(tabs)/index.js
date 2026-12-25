@@ -448,7 +448,7 @@ export default function DashboardScreen() {
                 <EmptyState
                   icon="check_circle"
                   title="All caught up for today"
-                  body="Nothing else due today. Add a reminder anytime—everything works 100% offline."
+                  body="Nothing else due today. Add a reminder anytime."
                 />
               ) : (
                 <View style={styles.cardList}>

@@ -3,12 +3,12 @@ export const WALKTHROUGH_STEPS = [
     id: 'welcome',
     eyebrow: 'Welcome',
     title: 'Calm, reliable reminders',
-    body: 'RemindMe is 100% local-first and offline. Your reminders, tasks, and schedules stay private on your device with no account required.',
+    body: 'Your reminders, tasks, and schedules stay private on your device with no account required.',
     useBrandMark: true,
     icon: 'home',
     highlights: [
-      { icon: 'lock', label: 'Private & offline by default' },
-      { icon: 'notifications_active', label: 'Works without cloud or sign-in' },
+      { icon: 'lock', label: 'Private on your device by default' },
+      { icon: 'notifications_active', label: 'No sign-in or account required' },
     ],
   },
   {

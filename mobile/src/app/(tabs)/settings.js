@@ -556,7 +556,7 @@ export default function SettingsScreen() {
 
           <ToggleRow
             title="Vibration"
-            subtitle="Vibrate on Android alerts (iOS follows system haptics)"
+            subtitle="Vibrate when reminder alerts fire"
             value={vibrate}
             onValueChange={handleToggleVibrate}
           />
@@ -567,23 +567,17 @@ export default function SettingsScreen() {
 
           <ToggleRow
             title="Full-screen alarm alerts"
-            subtitle="Android: wake lock screen with full-screen alarm (EAS build). iOS: banner alert opening alarm screen on tap."
+            subtitle="Show a full-screen alarm when a reminder is due"
             value={fullScreenAlarm}
             onValueChange={handleToggleFullScreenAlarm}
           />
 
           {fullScreenAlarm ? (
             <Text style={typography.bodySm}>
-              Android 14+ requires “Full-screen notifications” permission in
-              System settings. iOS always shows a lock-screen banner first.
+              If it doesn’t appear on your lock screen, allow full-screen
+              notifications in System settings.
             </Text>
           ) : null}
-
-          <Text style={typography.bodySm}>
-            Built-in custom tones require an EAS build (not Expo Go). To use a
-            custom ringtone or song on Android, pick it inside System settings →
-            Notifications → Reminders.
-          </Text>
         </Card>
 
         <Card
@@ -673,7 +667,7 @@ export default function SettingsScreen() {
             <Badge label="Optional" tone="secondary" />
           </View>
           <Text style={typography.bodySm}>
-            RemindMe works 100% offline on this device. No account is required.
+            Your reminders are saved right on this device. No account is required.
           </Text>
           <View
             style={[styles.divider, { backgroundColor: colors.outlineVariant }]}
