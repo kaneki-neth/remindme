@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
@@ -65,6 +66,7 @@ export default function ProfileScreen() {
   );
 
   const handleSave = async () => {
+    Keyboard.dismiss();
     setErrors({});
     setSavedNotice(null);
     setIsSaving(true);
@@ -275,24 +277,53 @@ export default function ProfileScreen() {
                 </Text>
               ) : (
                 <Text style={typography.bodySm}>
-                  Stored locally only. Ready for optional cloud sync later.
+                  Saved on this device only. Cloud backup & sync coming soon.
                 </Text>
               )}
             </View>
           </Card>
 
-          <Card tone="low" style={{ gap: spacing.sm }}>
+          <Card tone="low" style={{ gap: spacing.md }}>
             <View style={styles.rowBetween}>
               <Text style={typography.titleMd}>Device & storage</Text>
-              <Badge label="Local only" tone="secondary" />
+              <Badge label="On device" tone="secondary" />
             </View>
-            <Text style={typography.bodySm}>
-              Timezone: {timezoneId}
-            </Text>
-            <Text style={typography.bodySm}>
-              Your profile is stored strictly in this device’s local SQLite
-              database. No sign-in or internet connection is required.
-            </Text>
+
+            <View style={styles.infoRow}>
+              <AppIcon
+                name="schedule"
+                size={18}
+                color={colors.onSurfaceVariant}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={typography.labelMd}>Timezone</Text>
+                <Text style={[typography.monoSm, { marginTop: 2 }]}>
+                  {timezoneId}
+                </Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.divider,
+                { backgroundColor: colors.outlineVariant },
+              ]}
+            />
+
+            <View style={styles.infoRow}>
+              <AppIcon
+                name="lock"
+                size={18}
+                color={colors.onSurfaceVariant}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={typography.labelMd}>Private storage</Text>
+                <Text style={[typography.bodySm, { marginTop: 2 }]}>
+                  Your profile and reminders stay on this device. No sign-in
+                  required.
+                </Text>
+              </View>
+            </View>
           </Card>
 
           {hasExistingProfile ? (
@@ -340,5 +371,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  divider: {
+    height: 1,
+    opacity: 0.5,
   },
 });

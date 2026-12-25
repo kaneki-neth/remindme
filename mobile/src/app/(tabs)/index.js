@@ -38,14 +38,11 @@ import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRep
 import { listReminders } from '../../repositories/reminderRepository';
 import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
 import { listTasks } from '../../repositories/taskRepository';
-import {
-  formatGreetingWithName,
-  getLocalProfile,
-} from '../../features/profile/localProfile';
+import { getLocalProfile } from '../../features/profile/localProfile';
 import { useTour } from '../../features/onboarding/TourProvider';
 import { hasCompletedWalkthrough } from '../../features/onboarding/walkthroughState';
 import { getDefaultSnoozeMinutesPreference, useTheme } from '../../theme';
-import { formatHeaderDate } from '../../utils/datetime';
+import { formatHeaderDate, getTimeOfDayGreeting } from '../../utils/datetime';
 
 function KpiCard({ label, count, tone, onPress }) {
   const { colors, typography, radii, spacing } = useTheme();
@@ -306,6 +303,25 @@ export default function DashboardScreen() {
     }
   };
 
+  const timeGreeting = getTimeOfDayGreeting(new Date());
+  const rawFirstName = String(profile?.displayName ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)[0] ?? '';
+  const displayFirstName =
+    rawFirstName.length > 14
+      ? `${rawFirstName.slice(0, 13)}…`
+      : rawFirstName;
+  const greetingText = displayFirstName
+    ? `${timeGreeting}, ${displayFirstName}`
+    : timeGreeting;
+  const greetingFontStyle =
+    greetingText.length > 22
+      ? { fontSize: 19, lineHeight: 24 }
+      : greetingText.length > 16
+        ? { fontSize: 22, lineHeight: 28 }
+        : { fontSize: 26, lineHeight: 32 };
+
   return (
     <SafeAreaView
       style={[styles.screen, { backgroundColor: colors.background }]}
@@ -327,11 +343,19 @@ export default function DashboardScreen() {
               accessibilityRole="button"
               accessibilityLabel="Edit profile"
             >
-              <BrandMark size={40} />
+              <BrandMark size={36} />
               <View style={{ flex: 1 }}>
                 <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
-                <Text style={[typography.displayLg, { marginTop: 2 }]} numberOfLines={1}>
-                  {formatGreetingWithName(new Date(), profile?.displayName)}
+                <Text
+                  style={[
+                    typography.displayLg,
+                    greetingFontStyle,
+                    { marginTop: 2 },
+                  ]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {greetingText}
                 </Text>
               </View>
             </Pressable>
@@ -340,7 +364,7 @@ export default function DashboardScreen() {
             icon="history"
             onPress={() => router.push('/notifications/history')}
             accessibilityLabel="Notification history"
-            size={42}
+            size={38}
           />
         </View>
 
@@ -593,7 +617,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   kpiRow: {
     flexDirection: 'row',

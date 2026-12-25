@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -92,6 +93,7 @@ export function ReminderForm({
   );
 
   const handleSubmit = () => {
+    Keyboard.dismiss();
     onSubmit({
       title,
       description,

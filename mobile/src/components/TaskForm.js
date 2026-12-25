@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -70,6 +71,7 @@ export function TaskForm({
   };
 
   const handleSubmit = () => {
+    Keyboard.dismiss();
     onSubmit({
       title,
       description,
