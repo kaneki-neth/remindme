@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { AppIcon } from './AppIcon';
+import { BrandMark } from './BrandMark';
 
-export { AppIcon };
+export { AppIcon, BrandMark };
 
 export function IconButton({ icon, onPress, accessibilityLabel, variant = 'outlined', size = 40 }) {
   const { colors, radii } = useTheme();

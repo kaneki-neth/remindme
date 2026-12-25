@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
 import { SnoozeSheet } from '../../components/SnoozeSheet';
 import {
+  BrandMark,
   Button,
   EmptyState,
   IconButton,
@@ -256,14 +257,17 @@ export default function DashboardScreen() {
         <View style={styles.greetingRow}>
           <Pressable
             onPress={() => router.push('/profile')}
-            style={{ flex: 1 }}
+            style={styles.greetingLeft}
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
           >
-            <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
-            <Text style={[typography.displayLg, { marginTop: 2 }]} numberOfLines={1}>
-              {formatGreetingWithName(new Date(), profile?.displayName)}
-            </Text>
+            <BrandMark size={40} />
+            <View style={{ flex: 1 }}>
+              <Text style={typography.labelMd}>{formatHeaderDate()}</Text>
+              <Text style={[typography.displayLg, { marginTop: 2 }]} numberOfLines={1}>
+                {formatGreetingWithName(new Date(), profile?.displayName)}
+              </Text>
+            </View>
           </Pressable>
           <IconButton
             icon="history"
@@ -497,6 +501,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
+  },
+  greetingLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
   },
   kpiRow: {

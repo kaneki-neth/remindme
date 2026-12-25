@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as Font from 'expo-font';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -55,6 +56,10 @@ import {
   typography as defaultTypography,
   useTheme,
 } from '../theme';
+
+SplashScreen.preventAutoHideAsync().catch(() => {
+  // Ignore if splash screen was already hidden or unsupported in current environment.
+});
 
 function ThemedRootStack() {
   const { colors, isDark } = useTheme();
@@ -135,6 +140,12 @@ export default function RootLayout() {
   useEffect(() => {
     startApp();
   }, [startApp]);
+
+  useEffect(() => {
+    if (status === 'ready' || status === 'error') {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [status]);
 
   useEffect(() => {
     if (status !== 'ready') {

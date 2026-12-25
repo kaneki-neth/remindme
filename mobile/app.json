@@ -6,6 +6,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#785A1B"
+    },
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.remindme",
@@ -18,7 +23,7 @@
         "android.permission.WAKE_LOCK"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#785A1B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -43,7 +48,19 @@
         }
       ],
       "expo-audio",
-      "./plugins/withAndroidAlarmFlags"
+      "./plugins/withAndroidAlarmFlags",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#785A1B",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#1D1910"
+          }
+        }
+      ]
     ],
     "extra": {
       "router": {

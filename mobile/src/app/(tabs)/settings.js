@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AppIcon,
   Badge,
+  BrandMark,
   Button,
   Card,
   Chip,
@@ -681,6 +682,7 @@ export default function SettingsScreen() {
         </Card>
 
         <Card tone="low" style={styles.navRowCard}>
+          <BrandMark size={40} />
           <View style={{ flex: 1 }}>
             <Text style={typography.titleMd}>About RemindMe</Text>
             <Text style={[typography.monoSm, { marginTop: 2 }]}>
