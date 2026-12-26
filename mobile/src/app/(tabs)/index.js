@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CompleteBillModal } from '../../components/CompleteBillModal';
 import { ReminderCard } from '../../components/ReminderCard';
 import { ReminderQuickActionsModal } from '../../components/ReminderQuickActionsModal';
 import { SnoozeSheet } from '../../components/SnoozeSheet';
@@ -20,7 +21,9 @@ import {
   SectionHeader,
 } from '../../components/ui';
 import { getDatabase } from '../../database/client';
+import { DEFAULT_CURRENCY_CODE } from '../../domain/currency';
 import { buildDashboardSections } from '../../domain/dashboard/buckets';
+import { isFinancialReminder } from '../../domain/dashboard/spending';
 import { isUpcomingActiveSnooze } from '../../domain/notifications/snooze';
 import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
 import {
@@ -38,6 +41,7 @@ import { listReminders } from '../../repositories/reminderRepository';
 import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
 import { listTasks } from '../../repositories/taskRepository';
 import { getLocalProfile } from '../../features/profile/localProfile';
+import { getGlobalCurrencyPreference } from '../../features/settings/currency';
 import { useTour } from '../../features/onboarding/TourProvider';
 import { hasCompletedWalkthrough } from '../../features/onboarding/walkthroughState';
 import { getDefaultSnoozeMinutesPreference, useTheme } from '../../theme';
@@ -103,6 +107,8 @@ export default function DashboardScreen() {
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
   const [snoozeTarget, setSnoozeTarget] = useState(null);
   const [quickActionTarget, setQuickActionTarget] = useState(null);
+  const [payTarget, setPayTarget] = useState(null);
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
   const [isMutating, setIsMutating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -112,13 +118,19 @@ export default function DashboardScreen() {
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const [reminderRows, taskRows, defaultSnooze, localProfile] =
-        await Promise.all([
-          listReminders(db, { status: null }),
-          listTasks(db, { status: null }),
-          getDefaultSnoozeMinutesPreference(db),
-          getLocalProfile(db),
-        ]);
+      const [
+        reminderRows,
+        taskRows,
+        defaultSnooze,
+        localProfile,
+        savedCurrency,
+      ] = await Promise.all([
+        listReminders(db, { status: null }),
+        listTasks(db, { status: null }),
+        getDefaultSnoozeMinutesPreference(db),
+        getLocalProfile(db),
+        getGlobalCurrencyPreference(db),
+      ]);
 
       const now = new Date();
       const activeReminders = reminderRows.filter((r) => r.status === 'active');
@@ -146,6 +158,7 @@ export default function DashboardScreen() {
       setStatusMap(Object.fromEntries(entries));
       setProfile(localProfile);
       setDefaultSnoozeMinutes(defaultSnooze);
+      setCurrencyCode(savedCurrency);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
     } finally {
@@ -239,11 +252,34 @@ export default function DashboardScreen() {
   };
 
   const handleComplete = async (reminderId) => {
+    const target = reminders.find((r) => r.id === reminderId);
+    if (target && isFinancialReminder(target)) {
+      setPayTarget(target);
+      return;
+    }
     try {
       await completeReminder(getDatabase(), reminderId);
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to complete.');
+    }
+  };
+
+  const handleConfirmPayment = async (paymentMetadata) => {
+    if (!payTarget) {
+      return;
+    }
+    setIsMutating(true);
+    try {
+      await completeReminder(getDatabase(), payTarget.id, {
+        completionMetadata: paymentMetadata,
+      });
+      setPayTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to record payment.');
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -457,6 +493,7 @@ export default function DashboardScreen() {
                       <ReminderCard
                         key={item.id}
                         reminder={item}
+                        currencyCode={currencyCode}
                         isOverdue={isOverdue}
                         isAcknowledged={meta.isAcknowledged}
                         isSnoozed={meta.isSnoozed}
@@ -490,6 +527,7 @@ export default function DashboardScreen() {
                       <ReminderCard
                         key={item.id}
                         reminder={item}
+                        currencyCode={currencyCode}
                         isOverdue
                         isAcknowledged={meta.isAcknowledged}
                         isSnoozed={meta.isSnoozed}
@@ -527,6 +565,7 @@ export default function DashboardScreen() {
                       <ReminderCard
                         key={item.id}
                         reminder={item}
+                        currencyCode={currencyCode}
                         isAcknowledged={meta.isAcknowledged}
                         isSnoozed={meta.isSnoozed}
                         showActions={!meta.isAcknowledged}
@@ -559,6 +598,7 @@ export default function DashboardScreen() {
                     <ReminderCard
                       key={item.id}
                       reminder={item}
+                      currencyCode={currencyCode}
                       onPress={() => router.push(`/reminders/${item.id}`)}
                       onLongPress={() => setQuickActionTarget(item)}
                     />
@@ -567,6 +607,7 @@ export default function DashboardScreen() {
                     <ReminderCard
                       key={item.id}
                       reminder={item}
+                      currencyCode={currencyCode}
                       onPress={() => router.push(`/reminders/${item.id}`)}
                       onLongPress={() => setQuickActionTarget(item)}
                     />
@@ -584,6 +625,15 @@ export default function DashboardScreen() {
         defaultMinutes={defaultSnoozeMinutes}
         onClose={() => setSnoozeTarget(null)}
         onConfirm={handleConfirmSnooze}
+      />
+
+      <CompleteBillModal
+        visible={Boolean(payTarget)}
+        reminder={payTarget}
+        currencyCode={currencyCode}
+        isSubmitting={isMutating}
+        onConfirm={handleConfirmPayment}
+        onClose={() => setPayTarget(null)}
       />
 
       <ReminderQuickActionsModal

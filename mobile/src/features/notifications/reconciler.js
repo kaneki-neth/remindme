@@ -29,6 +29,7 @@ import {
 import { getActiveSnoozesForReminder } from '../../repositories/snoozeRepository';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { generateUuid } from '../../utils/uuid';
+import { getGlobalCurrencyPreference } from '../settings/currency';
 import {
   getNotificationPresentationSettings,
   getNotificationSoundSettings,
@@ -285,13 +286,11 @@ export async function reconcileReminderNotifications(
     return { schedule: failed, scheduledCount: 0 };
   }
 
-  const [presentation, soundSettings] = await Promise.all([
+  const [presentation, soundSettings, currencyCode] = await Promise.all([
     getNotificationPresentationSettings(db),
     getNotificationSoundSettings(db),
+    getGlobalCurrencyPreference(db),
   ]);
-  const content = buildNotificationContent(reminder, {
-    presentationStyle: presentation.presentationStyle,
-  });
 
   // Ensure a schedule row exists so scheduled_notifications can reference schedule_id.
   const baseSchedule = await ensureScheduleRow(
@@ -312,6 +311,11 @@ export async function reconcileReminderNotifications(
   let lastError = null;
 
   for (const item of planned) {
+    const content = buildNotificationContent(reminder, {
+      presentationStyle: presentation.presentationStyle,
+      kind: item.kind,
+      currencyCode,
+    });
     try {
       const { deviceNotificationId } = await adapter.scheduleOneTime({
         triggerDate: item.fireAtDate,
@@ -540,9 +544,10 @@ export async function reconcileAllSchedules(
     };
   }
 
-  const [presentation, soundSettings] = await Promise.all([
+  const [presentation, soundSettings, currencyCode] = await Promise.all([
     getNotificationPresentationSettings(db),
     getNotificationSoundSettings(db),
+    getGlobalCurrencyPreference(db),
   ]);
 
   for (const item of toSchedule) {
@@ -571,8 +576,10 @@ export async function reconcileAllSchedules(
     }
 
     const content = buildNotificationContent(reminder, {
-    presentationStyle: presentation.presentationStyle,
-  });
+      presentationStyle: presentation.presentationStyle,
+      kind: item.kind,
+      currencyCode,
+    });
     try {
       const { deviceNotificationId } = await adapter.scheduleOneTime({
         triggerDate: item.fireAtDate,

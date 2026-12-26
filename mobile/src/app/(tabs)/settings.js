@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import {
   Linking,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,12 +25,21 @@ import {
   useTourScrollView,
 } from '../../features/onboarding/TourProvider';
 import { getDatabase } from '../../database/client';
+import {
+  CURRENCY_OPTIONS,
+  DEFAULT_CURRENCY_CODE,
+  getCurrencyInfo,
+} from '../../domain/currency';
 import { collectNotificationDiagnostics } from '../../features/notifications/diagnostics';
 import { runReliabilityCheckAndReconcile } from '../../features/notifications/reliability';
 import {
   getLocalProfile,
   getProfileInitials,
 } from '../../features/profile/localProfile';
+import {
+  getGlobalCurrencyPreference,
+  setGlobalCurrencyPreference,
+} from '../../features/settings/currency';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { THEME_MODES, useTheme } from '../../theme';
 
@@ -55,6 +66,8 @@ export default function SettingsScreen() {
     canAskAgain: true,
   });
   const [diagnostics, setDiagnostics] = useState(null);
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
+  const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [isReconciling, setIsReconciling] = useState(false);
   const [error, setError] = useState(null);
 
@@ -62,13 +75,15 @@ export default function SettingsScreen() {
     setError(null);
     try {
       const db = getDatabase();
-      const [diag, localProfile] = await Promise.all([
+      const [diag, localProfile, savedCurrency] = await Promise.all([
         collectNotificationDiagnostics(db),
         getLocalProfile(db),
+        getGlobalCurrencyPreference(db),
       ]);
       setProfile(localProfile);
       setDiagnostics(diag);
       setPermission(diag.permission);
+      setCurrencyCode(savedCurrency);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load settings.');
     }
@@ -124,6 +139,21 @@ export default function SettingsScreen() {
       setError('Unable to open system settings on this device.');
     }
   };
+
+  const handleSelectCurrency = async (nextCode) => {
+    setError(null);
+    try {
+      const saved = await setGlobalCurrencyPreference(getDatabase(), nextCode);
+      setCurrencyCode(saved);
+      setShowCurrencyModal(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to save currency.'
+      );
+    }
+  };
+
+  const activeCurrency = getCurrencyInfo(currencyCode);
 
   return (
     <SafeAreaView
@@ -207,6 +237,22 @@ export default function SettingsScreen() {
 
         <Card
           tone="low"
+          onPress={() => router.push('/notifications/history')}
+          style={styles.navRowCard}
+        >
+          <AppIcon name="history" size={20} color={colors.primary} />
+          <Text style={[typography.titleMd, { flex: 1 }]}>
+            Notification history
+          </Text>
+          <AppIcon
+            name="chevron_right"
+            size={20}
+            color={colors.onSurfaceVariant}
+          />
+        </Card>
+
+        <Card
+          tone="low"
           onPress={() => router.push('/notifications/settings')}
           style={styles.navRowCard}
         >
@@ -242,13 +288,16 @@ export default function SettingsScreen() {
 
         <Card
           tone="low"
-          onPress={() => router.push('/notifications/history')}
+          onPress={() => setShowCurrencyModal(true)}
           style={styles.navRowCard}
         >
-          <AppIcon name="history" size={20} color={colors.primary} />
-          <Text style={[typography.titleMd, { flex: 1 }]}>
-            Notification history
-          </Text>
+          <AppIcon name="payments" size={20} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={typography.titleMd}>Currency</Text>
+            <Text style={[typography.bodySm, { marginTop: 2 }]}>
+              {activeCurrency.symbol} {activeCurrency.code} · {activeCurrency.name}
+            </Text>
+          </View>
           <AppIcon
             name="chevron_right"
             size={20}
@@ -368,6 +417,115 @@ export default function SettingsScreen() {
           <AppIcon name="info" size={22} color={colors.onSurfaceVariant} />
         </Card>
       </ScrollView>
+
+      <Modal
+        visible={showCurrencyModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCurrencyModal(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setShowCurrencyModal(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.xl,
+                padding: spacing.lg,
+              },
+            ]}
+          >
+            <View style={styles.settingRow}>
+              <Text style={typography.titleMd}>Default currency</Text>
+              <Pressable
+                onPress={() => setShowCurrencyModal(false)}
+                hitSlop={10}
+                accessibilityLabel="Close currency picker"
+              >
+                <AppIcon name="close" size={20} color={colors.onSurfaceVariant} />
+              </Pressable>
+            </View>
+            <Text style={[typography.bodySm, { marginTop: 4, marginBottom: spacing.md }]}>
+              Used across bills, subscriptions, and payment summaries.
+            </Text>
+            <ScrollView style={{ maxHeight: 340 }}>
+              <View style={{ gap: spacing.xs }}>
+                {CURRENCY_OPTIONS.map((item) => {
+                  const selected = item.code === currencyCode;
+                  return (
+                    <Pressable
+                      key={item.code}
+                      onPress={() => handleSelectCurrency(item.code)}
+                      style={[
+                        styles.currencyRow,
+                        {
+                          borderRadius: radii.md,
+                          borderColor: selected ? colors.primary : colors.outlineVariant,
+                          backgroundColor: selected
+                            ? colors.primaryContainer
+                            : colors.surfaceContainerLow,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.titleMd,
+                          {
+                            width: 34,
+                            color: selected
+                              ? colors.onPrimaryContainer
+                              : colors.primary,
+                          },
+                        ]}
+                      >
+                        {item.symbol}
+                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            typography.labelLg,
+                            {
+                              color: selected
+                                ? colors.onPrimaryContainer
+                                : colors.onSurface,
+                            },
+                          ]}
+                        >
+                          {item.code}
+                        </Text>
+                        <Text
+                          style={[
+                            typography.bodySm,
+                            {
+                              color: selected
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                            },
+                          ]}
+                        >
+                          {item.name}
+                        </Text>
+                      </View>
+                      {selected ? (
+                        <AppIcon
+                          name="check_circle"
+                          size={20}
+                          color={colors.onPrimaryContainer}
+                        />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -393,6 +551,23 @@ const styles = StyleSheet.create({
   },
   healthBtnRow: {
     flexDirection: 'row',
+    gap: 10,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalSheet: {
+    borderWidth: 1,
+  },
+  currencyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderWidth: 1,
     gap: 10,
   },
 });

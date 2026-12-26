@@ -3,8 +3,10 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReminderForm } from '../../../components/ReminderForm';
 import { getDatabase } from '../../../database/client';
+import { DEFAULT_CURRENCY_CODE } from '../../../domain/currency';
 import { OPEN_TASK_STATUSES } from '../../../domain/tasks/constants';
 import { updateReminder, ValidationError } from '../../../features/reminders/useCases';
+import { getGlobalCurrencyPreference } from '../../../features/settings/currency';
 import { listCategories } from '../../../repositories/categoryRepository';
 import { getRecurrenceRuleForReminder } from '../../../repositories/recurrenceRuleRepository';
 import { getReminderById } from '../../../repositories/reminderRepository';
@@ -21,6 +23,7 @@ export default function EditReminderScreen() {
   const [repeatConfig, setRepeatConfig] = useState(null);
   const [categories, setCategories] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [errors, setErrors] = useState({});
@@ -38,12 +41,13 @@ export default function EditReminderScreen() {
 
       try {
         const db = getDatabase();
-        const [record, categoryRows, taskRows, rule, schedule] = await Promise.all([
+        const [record, categoryRows, taskRows, rule, schedule, savedCurrency] = await Promise.all([
           getReminderById(db, reminderId),
           listCategories(db),
           listTasks(db, { statuses: OPEN_TASK_STATUSES }),
           getRecurrenceRuleForReminder(db, reminderId),
           getPrimaryScheduleForReminder(db, reminderId),
+          getGlobalCurrencyPreference(db),
         ]);
         if (!active) {
           return;
@@ -56,6 +60,7 @@ export default function EditReminderScreen() {
           setRepeatConfig(schedule);
           setCategories(categoryRows);
           setTasks(taskRows);
+          setCurrencyCode(savedCurrency);
         }
       } catch (err) {
         if (active) {
@@ -120,6 +125,7 @@ export default function EditReminderScreen() {
       }}
       categories={categories}
       tasks={tasks}
+      currencyCode={currencyCode}
       titleText="Edit reminder"
       submitLabel="Save"
       isSubmitting={isSubmitting}

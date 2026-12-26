@@ -11,18 +11,27 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DEFAULT_CURRENCY_CODE } from '../domain/currency';
 import { REPEAT_END_CONDITIONS } from '../domain/recurrence/constants';
 import {
   PRIORITY_OPTIONS,
   REMINDER_PRIORITIES,
 } from '../domain/reminders/constants';
+import { buildInitialValuesFromPreset } from '../domain/reminders/presets';
+import {
+  ADVANCE_NOTICE_OPTIONS,
+  REMINDER_TYPE_OPTIONS,
+  REMINDER_TYPES,
+} from '../domain/reminders/types';
 import { useTourScrollView } from '../features/onboarding/TourProvider';
 import { useTheme } from '../theme';
 import { formatShortDate, formatTimeOnly } from '../utils/datetime';
+import { ReminderTypeFieldsCard } from './ReminderTypeFieldsCard';
 import {
   formatCombinedScheduleRulesSummary,
   RepeatAndAlertsModal,
 } from './RepeatAndAlertsModal';
+import { TemplatePickerModal } from './TemplatePickerModal';
 import { TourTarget } from './TourTarget';
 import { AppIcon, Button, Card, Chip, ScreenHeader } from './ui';
 
@@ -30,6 +39,8 @@ export function ReminderForm({
   initialValues = {},
   categories = [],
   tasks = [],
+  currencyCode = DEFAULT_CURRENCY_CODE,
+  showTemplatePicker = false,
   titleText = 'New reminder',
   submitLabel = 'Save',
   isSubmitting = false,
@@ -40,6 +51,12 @@ export function ReminderForm({
   const { colors, typography, radii, spacing } = useTheme();
   const tourScroll = useTourScrollView('reminder-form-scroll');
 
+  const [reminderType, setReminderType] = useState(
+    initialValues.reminderType ?? REMINDER_TYPES.GENERAL
+  );
+  const [typeMetadata, setTypeMetadata] = useState(
+    initialValues.typeMetadata ?? {}
+  );
   const [title, setTitle] = useState(initialValues.title ?? '');
   const [description, setDescription] = useState(initialValues.description ?? '');
   const [priority, setPriority] = useState(
@@ -50,6 +67,9 @@ export function ReminderForm({
   const [dueDate, setDueDate] = useState(
     initialValues.dueAtUtc ? new Date(initialValues.dueAtUtc) : null
   );
+  const [advanceNoticeMinutes, setAdvanceNoticeMinutes] = useState(
+    initialValues.advanceNoticeMinutes ?? null
+  );
   const [recurrence, setRecurrence] = useState(initialValues.recurrence ?? null);
   const [repeatConfig, setRepeatConfig] = useState(
     initialValues.repeatConfig ?? { endCondition: REPEAT_END_CONDITIONS.NONE }
@@ -57,6 +77,7 @@ export function ReminderForm({
 
   const [pickerMode, setPickerMode] = useState(null);
   const [showScheduleRulesModal, setShowScheduleRulesModal] = useState(false);
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   const openDatePicker = () => {
     if (!dueDate) {
@@ -92,12 +113,63 @@ export function ReminderForm({
     [recurrence, repeatConfig]
   );
 
+  const handleSelectType = (nextType) => {
+    if (nextType === reminderType) {
+      return;
+    }
+    setReminderType(nextType);
+    if (
+      nextType === REMINDER_TYPES.BILL ||
+      nextType === REMINDER_TYPES.SUBSCRIPTION
+    ) {
+      setTypeMetadata((prev) => ({
+        currency: prev?.currency || currencyCode,
+        ...(nextType === REMINDER_TYPES.SUBSCRIPTION ? { autoRenew: true } : {}),
+      }));
+    } else {
+      setTypeMetadata({});
+    }
+  };
+
+  const handleApplyPreset = (preset) => {
+    const presetValues = buildInitialValuesFromPreset(preset, {
+      categories,
+      currencyCode,
+    });
+    if (!presetValues) {
+      return;
+    }
+    setReminderType(presetValues.reminderType);
+    setTitle(presetValues.title);
+    setPriority(presetValues.priority);
+    if (presetValues.categoryId) {
+      setCategoryId(presetValues.categoryId);
+    }
+    setAdvanceNoticeMinutes(presetValues.advanceNoticeMinutes);
+    setTypeMetadata(presetValues.typeMetadata ?? {});
+    if (presetValues.recurrence) {
+      if (!dueDate) {
+        const defaultDue = new Date();
+        defaultDue.setHours(9, 0, 0, 0);
+        if (defaultDue.getTime() <= Date.now()) {
+          defaultDue.setDate(defaultDue.getDate() + 1);
+        }
+        setDueDate(defaultDue);
+      }
+      setRecurrence(presetValues.recurrence);
+    }
+  };
+
   const handleSubmit = () => {
     Keyboard.dismiss();
     onSubmit({
       title,
       description,
       priority,
+      reminderType,
+      typeMetadata:
+        reminderType === REMINDER_TYPES.GENERAL ? null : typeMetadata,
+      advanceNoticeMinutes: dueDate ? advanceNoticeMinutes : null,
       categoryId,
       taskId,
       dueAtUtc: dueDate ? dueDate.toISOString() : null,
@@ -146,6 +218,35 @@ export function ReminderForm({
             </Text>
           </Card>
         ) : null}
+
+        <Card tone="low" style={{ gap: spacing.sm }}>
+          <View style={styles.sectionTitleRow}>
+            <Text style={typography.labelMd}>Reminder type</Text>
+            {showTemplatePicker ? (
+              <Pressable
+                onPress={() => setShowTemplatesModal(true)}
+                hitSlop={8}
+                style={styles.templateTrigger}
+              >
+                <AppIcon name="auto_awesome" size={15} color={colors.primary} />
+                <Text style={[typography.labelMd, { color: colors.primary }]}>
+                  Use a template
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.chipWrap}>
+            {REMINDER_TYPE_OPTIONS.map((opt) => (
+              <Chip
+                key={opt.value}
+                label={opt.shortLabel}
+                icon={opt.icon}
+                selected={reminderType === opt.value}
+                onPress={() => handleSelectType(opt.value)}
+              />
+            ))}
+          </View>
+        </Card>
 
         <Card tone="low" style={{ gap: spacing.md }}>
           <TourTarget id="reminder-form-title">
@@ -205,6 +306,14 @@ export function ReminderForm({
             </View>
           </TourTarget>
         </Card>
+
+        <ReminderTypeFieldsCard
+          reminderType={reminderType}
+          metadata={typeMetadata}
+          currencyCode={currencyCode}
+          errors={errors}
+          onChangeMetadata={setTypeMetadata}
+        />
 
         <TourTarget id="reminder-form-datetime">
           <Card tone="low" style={{ gap: spacing.md }}>
@@ -291,6 +400,36 @@ export function ReminderForm({
             <Text style={[typography.bodySm, { color: colors.error }]}>
               {errors.dueAtUtc}
             </Text>
+          ) : null}
+
+          {dueDate ? (
+            <>
+              <View
+                style={[
+                  styles.divider,
+                  { backgroundColor: colors.outlineVariant },
+                ]}
+              />
+              <View style={{ gap: spacing.xs }}>
+                <Text style={typography.labelMd}>Advance notice</Text>
+                <View style={styles.chipWrap}>
+                  {ADVANCE_NOTICE_OPTIONS.map((opt) => (
+                    <Chip
+                      key={String(opt.value)}
+                      label={opt.shortLabel}
+                      tone="secondary"
+                      selected={advanceNoticeMinutes === opt.value}
+                      onPress={() => setAdvanceNoticeMinutes(opt.value)}
+                    />
+                  ))}
+                </View>
+                {errors.advanceNoticeMinutes ? (
+                  <Text style={[typography.bodySm, { color: colors.error }]}>
+                    {errors.advanceNoticeMinutes}
+                  </Text>
+                ) : null}
+              </View>
+            </>
           ) : null}
           </Card>
         </TourTarget>
@@ -418,6 +557,12 @@ export function ReminderForm({
           setRepeatConfig(nextRepeat);
         }}
       />
+
+      <TemplatePickerModal
+        visible={showTemplatesModal}
+        onSelectPreset={handleApplyPreset}
+        onClose={() => setShowTemplatesModal(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -441,6 +586,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  templateTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   dateRow: {
     flexDirection: 'row',

@@ -1,8 +1,14 @@
 import { formatRelativeDueLabel } from '../../utils/datetime';
+import { DEFAULT_CURRENCY_CODE } from '../currency';
+import {
+  formatAdvanceCountdown,
+  formatReminderTypeSummary,
+} from '../reminders/types';
 
 export const DEFAULT_PRIVATE_TITLE = 'RemindMe';
 export const DEFAULT_PRIVATE_BODY = 'You have a reminder.';
 export const COMPACT_DEFAULT_BODY = 'Tap to view details.';
+export const COMPACT_ADVANCE_BODY = 'Upcoming reminder · Tap to view details.';
 
 export const NOTIFICATION_PRESENTATION_STYLES = {
   PRIVATE: 'private',
@@ -45,7 +51,12 @@ export function normalizePresentationStyle(value) {
  */
 export function buildNotificationContent(
   reminder,
-  { showDetails = true, presentationStyle = null } = {}
+  {
+    showDetails = true,
+    presentationStyle = null,
+    kind = 'primary',
+    currencyCode = DEFAULT_CURRENCY_CODE,
+  } = {}
 ) {
   const data = {
     reminderId: reminder.id,
@@ -68,7 +79,7 @@ export function buildNotificationContent(
   if (effectiveStyle === NOTIFICATION_PRESENTATION_STYLES.COMPACT) {
     return {
       title: reminder.title || DEFAULT_PRIVATE_TITLE,
-      body: COMPACT_DEFAULT_BODY,
+      body: kind === 'advance' ? COMPACT_ADVANCE_BODY : COMPACT_DEFAULT_BODY,
       data,
     };
   }
@@ -76,8 +87,18 @@ export function buildNotificationContent(
   // Detailed style
   const title = reminder.title || DEFAULT_PRIVATE_TITLE;
   const bodyParts = [];
-  if (presentationStyle && reminder.dueAtUtc) {
+  const typeSummary = formatReminderTypeSummary(reminder, currencyCode);
+
+  if (kind === 'advance') {
+    bodyParts.push(
+      `Due ${formatAdvanceCountdown(reminder.advanceNoticeMinutes)}`
+    );
+  } else if (presentationStyle && reminder.dueAtUtc) {
     bodyParts.push(`Due ${formatRelativeDueLabel(reminder.dueAtUtc)}`);
+  }
+
+  if (typeSummary) {
+    bodyParts.push(typeSummary);
   }
   if (reminder.description) {
     bodyParts.push(reminder.description);

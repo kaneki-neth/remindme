@@ -36,8 +36,16 @@ export class ValidationError extends Error {
 }
 
 async function syncReminderScheduling(db, reminder, repeatConfig, adapter) {
-  if (repeatConfig && repeatConfig.endCondition !== REPEAT_END_CONDITIONS.NONE) {
-    await saveScheduleConfigForReminder(db, reminder, repeatConfig);
+  const hasRepeats =
+    repeatConfig && repeatConfig.endCondition !== REPEAT_END_CONDITIONS.NONE;
+  const hasAdvanceNotice =
+    Number.isInteger(reminder?.advanceNoticeMinutes) &&
+    reminder.advanceNoticeMinutes > 0;
+
+  if (hasRepeats || hasAdvanceNotice) {
+    if (repeatConfig) {
+      await saveScheduleConfigForReminder(db, reminder, repeatConfig);
+    }
     await reconcileReminderNotifications(db, reminder.id, { adapter });
     return;
   }

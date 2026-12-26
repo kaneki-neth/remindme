@@ -1,5 +1,6 @@
 export const SCHEDULED_NOTIFICATION_KINDS = {
   PRIMARY: 'primary',
+  ADVANCE: 'advance',
   REPEAT: 'repeat',
 };
 

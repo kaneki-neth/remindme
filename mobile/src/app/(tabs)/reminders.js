@@ -17,21 +17,36 @@ import { TourTarget } from '../../components/TourTarget';
 import {
   AppIcon,
   Button,
+  Card,
   Chip,
   EmptyState,
   ScreenHeader,
 } from '../../components/ui';
 import { getDatabase } from '../../database/client';
+import { DEFAULT_CURRENCY_CODE } from '../../domain/currency';
+import {
+  buildMonthlyBillsSummary,
+  getMonthUtcBounds,
+} from '../../domain/dashboard/spending';
 import { isUpcomingActiveSnooze } from '../../domain/notifications/snooze';
 import { REMINDER_STATUSES } from '../../domain/reminders/constants';
 import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
+import {
+  getReminderTypeInfo,
+  REMINDER_TYPE_OPTIONS,
+  VALID_REMINDER_TYPES,
+} from '../../domain/reminders/types';
 import {
   archiveReminder,
   deleteReminder,
   unarchiveReminder,
 } from '../../features/reminders/useCases';
+import { getGlobalCurrencyPreference } from '../../features/settings/currency';
 import { listCategories } from '../../repositories/categoryRepository';
-import { getLatestOccurrenceForReminder } from '../../repositories/occurrenceRepository';
+import {
+  getLatestOccurrenceForReminder,
+  listCompletedOccurrencesInRange,
+} from '../../repositories/occurrenceRepository';
 import { listReminders } from '../../repositories/reminderRepository';
 import { getLatestActiveSnooze } from '../../repositories/snoozeRepository';
 import { useTheme } from '../../theme';
@@ -51,19 +66,28 @@ const VALID_FILTER_KEYS = new Set(STATE_FILTERS.map((f) => f.key));
 
 export default function RemindersScreen() {
   const { colors, typography, radii, spacing } = useTheme();
-  const { filter } = useLocalSearchParams();
+  const { filter, type: typeParam } = useLocalSearchParams();
   const requestedFilter = Array.isArray(filter) ? filter[0] : filter;
+  const requestedType = Array.isArray(typeParam) ? typeParam[0] : typeParam;
   const [stateFilter, setStateFilter] = useState(
     requestedFilter && VALID_FILTER_KEYS.has(requestedFilter)
       ? requestedFilter
       : 'all'
   );
+  const [typeFilter, setTypeFilter] = useState(
+    requestedType && VALID_REMINDER_TYPES.includes(requestedType)
+      ? requestedType
+      : null
+  );
+  const [showTypeFilter, setShowTypeFilter] = useState(false);
   const [categoryId, setCategoryId] = useState(null);
   const [showCategoryFilter, setShowCategoryFilter] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [reminders, setReminders] = useState([]);
   const [categories, setCategories] = useState([]);
   const [statusMap, setStatusMap] = useState({});
+  const [monthlyOccurrences, setMonthlyOccurrences] = useState([]);
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
   const [quickActionTarget, setQuickActionTarget] = useState(null);
   const [isMutating, setIsMutating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,18 +96,30 @@ export default function RemindersScreen() {
   useEffect(() => {
     if (requestedFilter && VALID_FILTER_KEYS.has(requestedFilter)) {
       setStateFilter(requestedFilter);
+      router.setParams({ filter: '' });
     }
   }, [requestedFilter]);
+
+  useEffect(() => {
+    if (requestedType && VALID_REMINDER_TYPES.includes(requestedType)) {
+      setTypeFilter(requestedType);
+      router.setParams({ type: '' });
+    }
+  }, [requestedType]);
 
   const loadData = useCallback(async () => {
     setError(null);
     setIsLoading(true);
     try {
       const db = getDatabase();
-      const [allRows, categoryRows] = await Promise.all([
-        listReminders(db, { status: null }),
-        listCategories(db),
-      ]);
+      const { startUtc, endUtc } = getMonthUtcBounds(new Date());
+      const [allRows, categoryRows, savedCurrency, completedThisMonth] =
+        await Promise.all([
+          listReminders(db, { status: null }),
+          listCategories(db),
+          getGlobalCurrencyPreference(db),
+          listCompletedOccurrencesInRange(db, startUtc, endUtc),
+        ]);
 
       const nowSnapshot = new Date();
       const activeRows = allRows.filter(
@@ -110,6 +146,8 @@ export default function RemindersScreen() {
       setReminders(allRows);
       setCategories(categoryRows);
       setStatusMap(Object.fromEntries(entries));
+      setCurrencyCode(savedCurrency);
+      setMonthlyOccurrences(completedThisMonth);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load reminders.');
     } finally {
@@ -207,8 +245,13 @@ export default function RemindersScreen() {
         return false;
       }
 
+      if (typeFilter && (r.reminderType ?? 'general') !== typeFilter) {
+        return false;
+      }
+
       if (q) {
-        const hay = `${r.title} ${r.description ?? ''} ${r.categoryName ?? ''}`.toLowerCase();
+        const meta = r.typeMetadata ?? {};
+        const hay = `${r.title} ${r.description ?? ''} ${r.categoryName ?? ''} ${meta.provider ?? ''} ${meta.personName ?? ''} ${meta.assetName ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -228,12 +271,28 @@ export default function RemindersScreen() {
     }
 
     return matched;
-  }, [reminders, stateFilter, categoryId, searchQuery, statusMap, now]);
+  }, [reminders, stateFilter, categoryId, typeFilter, searchQuery, statusMap, now]);
 
   const selectedCategory = useMemo(
     () => categories.find((c) => c.id === categoryId) ?? null,
     [categories, categoryId]
   );
+
+  const selectedTypeInfo = useMemo(
+    () => (typeFilter ? getReminderTypeInfo(typeFilter) : null),
+    [typeFilter]
+  );
+
+  const financialSummary = useMemo(() => {
+    if (typeFilter !== 'bill' && typeFilter !== 'subscription') {
+      return null;
+    }
+    const scoped = reminders.filter((r) => r.reminderType === typeFilter);
+    const summary = buildMonthlyBillsSummary(scoped, monthlyOccurrences, {
+      currencyCode,
+    });
+    return summary.hasFinancialReminders ? summary : null;
+  }, [typeFilter, reminders, monthlyOccurrences, currencyCode]);
 
   const headerSubtitle =
     counts.activeAlerts > 0
@@ -287,9 +346,75 @@ export default function RemindersScreen() {
             />
           </View>
 
+          <Pressable
+            onPress={() => {
+              setShowTypeFilter((v) => !v);
+              setShowCategoryFilter(false);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Filter by reminder type"
+            style={({ pressed }) => [
+              styles.categoryBtn,
+              {
+                backgroundColor: selectedTypeInfo
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerLow,
+                borderColor: selectedTypeInfo
+                  ? 'transparent'
+                  : colors.outlineVariant,
+                borderRadius: radii.pill,
+                paddingHorizontal: spacing.sm,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <AppIcon
+              name={selectedTypeInfo ? selectedTypeInfo.icon : 'auto_awesome'}
+              size={15}
+              color={
+                selectedTypeInfo
+                  ? colors.onPrimaryContainer
+                  : colors.onSurfaceVariant
+              }
+            />
+            <Text
+              style={[
+                typography.labelMd,
+                {
+                  color: selectedTypeInfo
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
+                  maxWidth: 74,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {selectedTypeInfo ? selectedTypeInfo.shortLabel : 'Type'}
+            </Text>
+            {selectedTypeInfo ? (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  setTypeFilter(null);
+                }}
+                hitSlop={8}
+                accessibilityLabel="Clear type filter"
+              >
+                <AppIcon
+                  name="close"
+                  size={15}
+                  color={colors.onPrimaryContainer}
+                />
+              </Pressable>
+            ) : null}
+          </Pressable>
+
           {categories.length > 0 ? (
             <Pressable
-              onPress={() => setShowCategoryFilter((v) => !v)}
+              onPress={() => {
+                setShowCategoryFilter((v) => !v);
+                setShowTypeFilter(false);
+              }}
               accessibilityRole="button"
               accessibilityLabel="Filter by category"
               style={({ pressed }) => [
@@ -361,6 +486,41 @@ export default function RemindersScreen() {
             </Pressable>
           ) : null}
         </View>
+
+        {showTypeFilter ? (
+          <View
+            style={[
+              styles.categoryTray,
+              {
+                backgroundColor: colors.surfaceContainerLow,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.lg,
+                padding: spacing.sm,
+              },
+            ]}
+          >
+            <Chip
+              label="All types"
+              selected={typeFilter === null}
+              onPress={() => {
+                setTypeFilter(null);
+                setShowTypeFilter(false);
+              }}
+            />
+            {REMINDER_TYPE_OPTIONS.map((opt) => (
+              <Chip
+                key={opt.value}
+                label={opt.shortLabel}
+                icon={opt.icon}
+                selected={typeFilter === opt.value}
+                onPress={() => {
+                  setTypeFilter((prev) => (prev === opt.value ? null : opt.value));
+                  setShowTypeFilter(false);
+                }}
+              />
+            ))}
+          </View>
+        ) : null}
 
         {showCategoryFilter && categories.length > 0 ? (
           <View
@@ -449,6 +609,72 @@ export default function RemindersScreen() {
             paddingBottom: spacing.section,
             gap: spacing.md,
           }}
+          ListHeaderComponent={
+            financialSummary ? (
+              <Card tone="low" style={{ gap: spacing.xs }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        typography.labelSm,
+                        { color: colors.onSurfaceVariant },
+                      ]}
+                    >
+                      Est. monthly
+                    </Text>
+                    <Text
+                      style={[
+                        typography.titleLg,
+                        { color: colors.onSurface, marginTop: 2 },
+                      ]}
+                    >
+                      {financialSummary.estimatedMonthlyByCurrency.length > 0
+                        ? financialSummary.estimatedMonthlyByCurrency
+                            .map((item) => item.formatted)
+                            .join(' + ')
+                        : 'Variable'}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                    <Text
+                      style={[
+                        typography.labelSm,
+                        { color: colors.onSurfaceVariant },
+                      ]}
+                    >
+                      Paid this month
+                    </Text>
+                    <Text
+                      style={[
+                        typography.titleLg,
+                        { color: colors.success, marginTop: 2 },
+                      ]}
+                    >
+                      {financialSummary.paidThisMonthByCurrency.length > 0
+                        ? financialSummary.paidThisMonthByCurrency
+                            .map((item) => item.formatted)
+                            .join(' + ')
+                        : `${financialSummary.paidThisMonthCount} paid`}
+                    </Text>
+                  </View>
+                </View>
+                <Text
+                  style={[typography.bodySm, { color: colors.onSurfaceVariant }]}
+                >
+                  {financialSummary.dueThisMonthCount} due this month ·{' '}
+                  {financialSummary.paidThisMonthCount} paid ·{' '}
+                  {financialSummary.activeCount} active
+                </Text>
+              </Card>
+            ) : null
+          }
           renderItem={({ item }) => {
             const meta = statusMap[item.id] ?? {};
             const isOverdue = Boolean(
@@ -459,6 +685,7 @@ export default function RemindersScreen() {
             return (
               <ReminderCard
                 reminder={item}
+                currencyCode={currencyCode}
                 isOverdue={isOverdue}
                 isAcknowledged={meta.isAcknowledged}
                 isSnoozed={meta.isSnoozed}

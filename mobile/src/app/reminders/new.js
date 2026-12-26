@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReminderForm } from '../../components/ReminderForm';
 import { getDatabase } from '../../database/client';
+import { DEFAULT_CURRENCY_CODE } from '../../domain/currency';
 import { OPEN_TASK_STATUSES } from '../../domain/tasks/constants';
 import { createReminder, ValidationError } from '../../features/reminders/useCases';
+import { getGlobalCurrencyPreference } from '../../features/settings/currency';
 import { listCategories } from '../../repositories/categoryRepository';
 import { listTasks } from '../../repositories/taskRepository';
 
@@ -22,6 +24,7 @@ export default function NewReminderScreen() {
 
   const [categories, setCategories] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -30,13 +33,15 @@ export default function NewReminderScreen() {
     (async () => {
       try {
         const db = getDatabase();
-        const [categoryRows, taskRows] = await Promise.all([
+        const [categoryRows, taskRows, savedCurrency] = await Promise.all([
           listCategories(db),
           listTasks(db, { statuses: OPEN_TASK_STATUSES }),
+          getGlobalCurrencyPreference(db),
         ]);
         if (active) {
           setCategories(categoryRows);
           setTasks(taskRows);
+          setCurrencyCode(savedCurrency);
         }
       } catch {
         // Categories and tasks are optional; keep form usable even if lookup fails.
@@ -79,6 +84,8 @@ export default function NewReminderScreen() {
       }}
       categories={categories}
       tasks={tasks}
+      currencyCode={currencyCode}
+      showTemplatePicker
       titleText="New reminder"
       submitLabel="Save"
       isSubmitting={isSubmitting}

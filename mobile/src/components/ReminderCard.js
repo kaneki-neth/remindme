@@ -1,9 +1,15 @@
 import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { DEFAULT_CURRENCY_CODE } from '../domain/currency';
 import {
   PRIORITY_LABELS,
   REMINDER_PRIORITIES,
   REMINDER_STATUSES,
 } from '../domain/reminders/constants';
+import {
+  formatReminderTypeSummary,
+  getReminderTypeInfo,
+  REMINDER_TYPES,
+} from '../domain/reminders/types';
 import { useTheme } from '../theme';
 import { formatRelativeDueLabel } from '../utils/datetime';
 import { AppIcon, Badge, Button } from './ui';
@@ -45,6 +51,7 @@ export function ReminderCard({
   isSnoozed = false,
   snoozedUntilUtc = null,
   subtitleNote = null,
+  currencyCode = DEFAULT_CURRENCY_CODE,
   showActions = false,
   onAcknowledge,
   onSnooze,
@@ -52,6 +59,14 @@ export function ReminderCard({
 }) {
   const { colors, typography, radii, spacing } = useTheme();
   const isCompleted = reminder.status === REMINDER_STATUSES.COMPLETED;
+  const isSpecializedType =
+    reminder.reminderType && reminder.reminderType !== REMINDER_TYPES.GENERAL;
+  const typeInfo = isSpecializedType
+    ? getReminderTypeInfo(reminder.reminderType)
+    : null;
+  const typeSummary = isSpecializedType
+    ? formatReminderTypeSummary(reminder, currencyCode)
+    : null;
   const badge = getStatusBadge(reminder, {
     isOverdue,
     isAcknowledged,
@@ -59,6 +74,9 @@ export function ReminderCard({
   });
 
   const metaParts = [];
+  if (typeInfo) {
+    metaParts.push(typeInfo.shortLabel);
+  }
   if (reminder.categoryName) {
     metaParts.push(reminder.categoryName);
   }
@@ -119,6 +137,13 @@ export function ReminderCard({
               color={colors.success}
               style={{ marginTop: 1 }}
             />
+          ) : typeInfo ? (
+            <AppIcon
+              name={typeInfo.icon}
+              size={19}
+              color={colors.primary}
+              style={{ marginTop: 2 }}
+            />
           ) : null}
           <Text
             style={[
@@ -140,6 +165,22 @@ export function ReminderCard({
       <Text style={[typography.bodySm, { marginTop: 4 }]} numberOfLines={2}>
         {metaParts.join(' · ')}
       </Text>
+
+      {typeSummary ? (
+        <View style={styles.typeSummaryRow}>
+          <Text
+            style={[
+              typography.labelMd,
+              {
+                color: isCompleted ? colors.onSurfaceVariant : colors.primary,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {typeSummary}
+          </Text>
+        </View>
+      ) : null}
 
       {isSnoozed && snoozedUntilUtc && !isCompleted ? (
         <View style={styles.snoozeRow}>
@@ -235,6 +276,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     marginTop: 6,
+  },
+  typeSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 5,
   },
   divider: {
     height: 1,

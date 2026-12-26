@@ -29,6 +29,7 @@ import {
 } from '../../repositories/scheduledNotificationRepository';
 import { expoNotificationAdapter } from '../../services/notifications/expoNotificationAdapter';
 import { generateUuid } from '../../utils/uuid';
+import { getGlobalCurrencyPreference } from '../settings/currency';
 
 export const SHOW_DETAILS_META_KEY = 'notification_show_details';
 export const PRESENTATION_STYLE_META_KEY = 'notification_presentation_style';
@@ -434,12 +435,14 @@ export async function syncOneTimeScheduleForReminder(
     return failedSchedule;
   }
 
-  const [presentation, soundSettings] = await Promise.all([
+  const [presentation, soundSettings, currencyCode] = await Promise.all([
     getNotificationPresentationSettings(db),
     getNotificationSoundSettings(db),
+    getGlobalCurrencyPreference(db),
   ]);
   const content = buildNotificationContent(reminder, {
     presentationStyle: presentation.presentationStyle,
+    currencyCode,
   });
 
   try {

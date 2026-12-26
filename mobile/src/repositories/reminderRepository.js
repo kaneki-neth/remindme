@@ -1,4 +1,5 @@
 import { REMINDER_STATUSES } from '../domain/reminders/constants';
+import { REMINDER_TYPES } from '../domain/reminders/types';
 
 const REMINDER_SELECT_SQL = `
   SELECT
@@ -7,6 +8,9 @@ const REMINDER_SELECT_SQL = `
     r.description,
     r.status,
     r.priority,
+    r.reminder_type,
+    r.type_metadata_json,
+    r.advance_notice_minutes,
     r.category_id,
     c.name AS category_name,
     r.task_id,
@@ -21,6 +25,18 @@ const REMINDER_SELECT_SQL = `
   LEFT JOIN tasks t ON t.id = r.task_id AND t.deleted_at_utc IS NULL
 `;
 
+function parseTypeMetadata(raw) {
+  if (!raw || typeof raw !== 'string') {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function mapReminderRow(row) {
   if (!row) {
     return null;
@@ -32,6 +48,12 @@ function mapReminderRow(row) {
     description: row.description ?? null,
     status: row.status,
     priority: row.priority,
+    reminderType: row.reminder_type ?? REMINDER_TYPES.GENERAL,
+    typeMetadata: parseTypeMetadata(row.type_metadata_json),
+    advanceNoticeMinutes:
+      row.advance_notice_minutes !== null && row.advance_notice_minutes !== undefined
+        ? Number(row.advance_notice_minutes)
+        : null,
     categoryId: row.category_id ?? null,
     categoryName: row.category_name ?? null,
     taskId: row.task_id ?? null,
@@ -101,6 +123,11 @@ export async function getReminderById(db, id, { includeDeleted = false } = {}) {
 }
 
 export async function insertReminder(db, reminder) {
+  const typeMetadataJson =
+    reminder.typeMetadata && typeof reminder.typeMetadata === 'object'
+      ? JSON.stringify(reminder.typeMetadata)
+      : null;
+
   await db.runAsync(
     `INSERT INTO reminders (
        id,
@@ -108,6 +135,9 @@ export async function insertReminder(db, reminder) {
        description,
        status,
        priority,
+       reminder_type,
+       type_metadata_json,
+       advance_notice_minutes,
        category_id,
        task_id,
        due_at_utc,
@@ -115,13 +145,16 @@ export async function insertReminder(db, reminder) {
        created_at_utc,
        updated_at_utc,
        deleted_at_utc
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL);`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL);`,
     [
       reminder.id,
       reminder.title,
       reminder.description,
       reminder.status,
       reminder.priority,
+      reminder.reminderType ?? REMINDER_TYPES.GENERAL,
+      typeMetadataJson,
+      reminder.advanceNoticeMinutes ?? null,
       reminder.categoryId,
       reminder.taskId ?? null,
       reminder.dueAtUtc,
@@ -135,12 +168,20 @@ export async function insertReminder(db, reminder) {
 }
 
 export async function updateReminderRecord(db, id, fields) {
+  const typeMetadataJson =
+    fields.typeMetadata && typeof fields.typeMetadata === 'object'
+      ? JSON.stringify(fields.typeMetadata)
+      : null;
+
   const result = await db.runAsync(
     `UPDATE reminders
      SET
        title = ?,
        description = ?,
        priority = ?,
+       reminder_type = ?,
+       type_metadata_json = ?,
+       advance_notice_minutes = ?,
        category_id = ?,
        task_id = ?,
        due_at_utc = ?,
@@ -151,6 +192,9 @@ export async function updateReminderRecord(db, id, fields) {
       fields.title,
       fields.description,
       fields.priority,
+      fields.reminderType ?? REMINDER_TYPES.GENERAL,
+      typeMetadataJson,
+      fields.advanceNoticeMinutes ?? null,
       fields.categoryId,
       fields.taskId ?? null,
       fields.dueAtUtc,

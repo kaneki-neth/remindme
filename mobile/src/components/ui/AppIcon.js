@@ -47,6 +47,15 @@ const ICON_MAP = {
   volume_off: 'volume-off',
   play_arrow: 'play-arrow',
   music_note: 'music-note',
+  receipt_long: 'receipt-long',
+  subscriptions: 'subscriptions',
+  medication: 'medication',
+  cake: 'cake',
+  build: 'build',
+  payments: 'payments',
+  auto_awesome: 'auto-awesome',
+  alarm: 'alarm',
+  event_note: 'event-note',
 };
 
 export function AppIcon({ name, size = 20, color, style }) {

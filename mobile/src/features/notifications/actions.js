@@ -177,7 +177,12 @@ export async function acknowledgeReminder(
 export async function completeReminder(
   db,
   reminderId,
-  { adapter = expoNotificationAdapter, now = new Date(), sourceNotificationId = null } = {}
+  {
+    adapter = expoNotificationAdapter,
+    now = new Date(),
+    sourceNotificationId = null,
+    completionMetadata = null,
+  } = {}
 ) {
   const reminder = await getReminderById(db, reminderId);
   if (!reminder) {
@@ -194,13 +199,18 @@ export async function completeReminder(
     return { reminder, occurrence, nextOccurrence: null, changed: false };
   }
 
+  const updateFields = {
+    status: OCCURRENCE_STATUSES.COMPLETED,
+    acknowledgedAtUtc: occurrence.acknowledgedAtUtc,
+    completedAtUtc: nowUtc,
+    updatedAtUtc: nowUtc,
+  };
+  if (completionMetadata && typeof completionMetadata === 'object') {
+    updateFields.completionMetadata = completionMetadata;
+  }
+
   const updatedOccurrence = canCompleteOccurrence(occurrence)
-    ? await updateOccurrence(db, occurrence.id, {
-        status: OCCURRENCE_STATUSES.COMPLETED,
-        acknowledgedAtUtc: occurrence.acknowledgedAtUtc,
-        completedAtUtc: nowUtc,
-        updatedAtUtc: nowUtc,
-      })
+    ? await updateOccurrence(db, occurrence.id, updateFields)
     : occurrence;
 
   await cancelSchedulesForReminder(db, reminder.id, adapter, 'Reminder completed.');

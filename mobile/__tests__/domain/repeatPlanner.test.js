@@ -87,6 +87,44 @@ describe('repeatPlanner', () => {
     expect(afterComplete).toHaveLength(0);
   });
 
+  test('plans advance-notice alert before primary due date', () => {
+    const now = new Date('2026-12-20T08:00:00.000Z');
+    const billReminder = {
+      ...baseReminder,
+      dueAtUtc: '2026-12-25T08:00:00.000Z',
+      advanceNoticeMinutes: 4320, // 3 days before = Dec 22 08:00
+    };
+
+    const planned = planNotificationsForReminder({
+      reminder: billReminder,
+      now,
+    });
+
+    expect(planned).toHaveLength(2);
+    expect(planned[0].kind).toBe('advance');
+    expect(planned[0].fireAtUtc).toBe('2026-12-22T08:00:00.000Z');
+    expect(planned[1].kind).toBe('primary');
+    expect(planned[1].fireAtUtc).toBe('2026-12-25T08:00:00.000Z');
+  });
+
+  test('schedules advance notice even when due date is beyond 7-day horizon', () => {
+    const now = new Date('2026-12-16T08:00:00.000Z');
+    const billReminder = {
+      ...baseReminder,
+      dueAtUtc: '2026-12-25T08:00:00.000Z', // 9 days out
+      advanceNoticeMinutes: 4320, // 3 days before -> Dec 22 (6 days out, inside horizon)
+    };
+
+    const planned = planNotificationsForReminder({
+      reminder: billReminder,
+      now,
+    });
+
+    expect(planned).toHaveLength(1);
+    expect(planned[0].kind).toBe('advance');
+    expect(planned[0].fireAtUtc).toBe('2026-12-22T08:00:00.000Z');
+  });
+
   test('respects max_count end condition', () => {
     const now = new Date('2026-12-25T07:50:00.000Z');
     const schedule = {

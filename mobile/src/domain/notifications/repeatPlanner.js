@@ -56,6 +56,29 @@ export function planNotificationsForReminder({
 
   const planned = [];
 
+  // Optional advance-notice alert (e.g., 3 days before due date)
+  const advanceMinutes =
+    Number.isInteger(reminder.advanceNoticeMinutes) && reminder.advanceNoticeMinutes > 0
+      ? reminder.advanceNoticeMinutes
+      : null;
+
+  if (advanceMinutes) {
+    const advanceMs = dueDate.getTime() - advanceMinutes * MS_PER_MINUTE;
+    if (advanceMs > nowMs && advanceMs <= horizonEndMs) {
+      if (!(isAcknowledged && endCondition === REPEAT_END_CONDITIONS.ACKNOWLEDGED)) {
+        const advanceDate = new Date(advanceMs);
+        planned.push({
+          reminderId: reminder.id,
+          occurrenceId: occurrence?.id ?? null,
+          scheduleId: schedule?.id ?? null,
+          fireAtDate: advanceDate,
+          fireAtUtc: advanceDate.toISOString(),
+          kind: 'advance',
+        });
+      }
+    }
+  }
+
   // Primary due notification
   if (dueDate.getTime() > nowMs && dueDate.getTime() <= horizonEndMs) {
     if (!(isAcknowledged && endCondition === REPEAT_END_CONDITIONS.ACKNOWLEDGED)) {

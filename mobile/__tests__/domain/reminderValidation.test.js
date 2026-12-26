@@ -19,6 +19,9 @@ describe('validateReminderInput', () => {
       title: 'Pay electricity bill',
       description: 'Due before Friday',
       priority: 'normal',
+      reminderType: 'general',
+      typeMetadata: null,
+      advanceNoticeMinutes: null,
       categoryId: null,
       taskId: null,
       dueAtUtc: '2026-12-25T08:00:00.000Z',
@@ -69,5 +72,77 @@ describe('validateReminderInput', () => {
     expect(result.isValid).toBe(false);
     expect(result.errors.priority).toBeDefined();
     expect(result.errors.dueAtUtc).toBeDefined();
+  });
+
+  test('validates and normalizes bill and subscription metadata and advance notice', () => {
+    const billResult = validateReminderInput({
+      title: 'Electricity Bill',
+      reminderType: 'bill',
+      advanceNoticeMinutes: 4320,
+      typeMetadata: {
+        provider: '  Meralco  ',
+        amount: '3,250.50',
+        currency: 'php',
+        isVariableAmount: true,
+        accountReference: ' 1234-5678 ',
+        autoPay: false,
+      },
+    });
+
+    expect(billResult.isValid).toBe(true);
+    expect(billResult.normalized.reminderType).toBe('bill');
+    expect(billResult.normalized.advanceNoticeMinutes).toBe(4320);
+    expect(billResult.normalized.typeMetadata).toEqual({
+      provider: 'Meralco',
+      amount: 3250.5,
+      currency: 'PHP',
+      isVariableAmount: true,
+      accountReference: '1234-5678',
+      autoPay: false,
+    });
+
+    const invalidBill = validateReminderInput({
+      title: 'Bad bill',
+      reminderType: 'bill',
+      advanceNoticeMinutes: -5,
+      typeMetadata: { amount: '-100' },
+    });
+    expect(invalidBill.isValid).toBe(false);
+    expect(invalidBill.errors.amount).toBeDefined();
+    expect(invalidBill.errors.advanceNoticeMinutes).toBeDefined();
+  });
+
+  test('validates birthday origin year and medication refill count', () => {
+    const bday = validateReminderInput({
+      title: "Mom's Birthday",
+      reminderType: 'birthday',
+      typeMetadata: {
+        personName: 'Mom',
+        originYear: '1970',
+        eventKind: 'birthday',
+      },
+    });
+    expect(bday.isValid).toBe(true);
+    expect(bday.normalized.typeMetadata).toEqual({
+      personName: 'Mom',
+      originYear: 1970,
+      eventKind: 'birthday',
+    });
+
+    const badBday = validateReminderInput({
+      title: 'Bad Birthday',
+      reminderType: 'birthday',
+      typeMetadata: { originYear: '1800' },
+    });
+    expect(badBday.isValid).toBe(false);
+    expect(badBday.errors.originYear).toBeDefined();
+
+    const med = validateReminderInput({
+      title: 'Vitamins',
+      reminderType: 'medication',
+      typeMetadata: { dosage: '500mg', refillCount: '15' },
+    });
+    expect(med.isValid).toBe(true);
+    expect(med.normalized.typeMetadata.refillCount).toBe(15);
   });
 });

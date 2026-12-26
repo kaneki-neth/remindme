@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CompleteBillModal } from '../../../components/CompleteBillModal';
 import { SnoozeSheet } from '../../../components/SnoozeSheet';
 import {
   AppIcon,
@@ -20,6 +21,11 @@ import {
   ScreenHeader,
 } from '../../../components/ui';
 import { getDatabase } from '../../../database/client';
+import {
+  DEFAULT_CURRENCY_CODE,
+  formatCurrencyAmount,
+} from '../../../domain/currency';
+import { isFinancialReminder } from '../../../domain/dashboard/spending';
 import { formatRepeatSummary } from '../../../domain/notifications/repeatPlanner';
 import {
   isUpcomingActiveSnooze,
@@ -34,6 +40,12 @@ import {
 } from '../../../domain/reminders/constants';
 import { OCCURRENCE_STATUSES } from '../../../domain/reminders/occurrenceState';
 import {
+  formatAdvanceNoticeLabel,
+  getReminderTypeDetailRows,
+  getReminderTypeInfo,
+  REMINDER_TYPES,
+} from '../../../domain/reminders/types';
+import {
   acknowledgeReminder,
   completeReminder,
   snoozeReminder,
@@ -44,6 +56,7 @@ import {
   deleteReminder,
   unarchiveReminder,
 } from '../../../features/reminders/useCases';
+import { getGlobalCurrencyPreference } from '../../../features/settings/currency';
 import { listEventsForReminder } from '../../../repositories/notificationEventRepository';
 import {
   getLatestOccurrenceForReminder,
@@ -95,8 +108,11 @@ export default function ReminderDetailScreen() {
   const [occurrenceHistory, setOccurrenceHistory] = useState([]);
   const [activeSnooze, setActiveSnooze] = useState(null);
   const [defaultSnoozeMinutes, setDefaultSnoozeMinutes] = useState(15);
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
   const [snoozePreset, setSnoozePreset] = useState(null);
   const [showSnoozeSheet, setShowSnoozeSheet] = useState(false);
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [isCompletingPayment, setIsCompletingPayment] = useState(false);
   const [actionMessage, setActionMessage] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -121,15 +137,17 @@ export default function ReminderDetailScreen() {
         recentEvents,
         snooze,
         defaultSnooze,
+        savedCurrency,
       ] = await Promise.all([
         getReminderById(db, reminderId),
         getPrimaryScheduleForReminder(db, reminderId),
         getRecurrenceRuleForReminder(db, reminderId),
         getLatestOccurrenceForReminder(db, reminderId),
-        listOccurrencesForReminder(db, reminderId, { limit: 6 }),
+        listOccurrencesForReminder(db, reminderId, { limit: 12 }),
         listEventsForReminder(db, reminderId, { limit: 6 }),
         getLatestActiveSnooze(db, reminderId),
         getDefaultSnoozeMinutesPreference(db),
+        getGlobalCurrencyPreference(db),
       ]);
       setReminder(record);
       setSchedule(primarySchedule);
@@ -139,6 +157,7 @@ export default function ReminderDetailScreen() {
       setEvents(recentEvents);
       setActiveSnooze(isUpcomingActiveSnooze(snooze) ? snooze : null);
       setDefaultSnoozeMinutes(defaultSnooze);
+      setCurrencyCode(savedCurrency);
       if (!record) {
         setError('Reminder not found.');
       }
@@ -169,6 +188,10 @@ export default function ReminderDetailScreen() {
 
   const handleComplete = async () => {
     if (!reminder) return;
+    if (isFinancialReminder(reminder)) {
+      setShowPayModal(true);
+      return;
+    }
     setActionMessage(null);
     try {
       await completeReminder(getDatabase(), reminder.id);
@@ -180,6 +203,33 @@ export default function ReminderDetailScreen() {
       await loadReminder();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to complete.');
+    }
+  };
+
+  const handleConfirmPayment = async (paymentMetadata) => {
+    if (!reminder) return;
+    setIsCompletingPayment(true);
+    setActionMessage(null);
+    try {
+      await completeReminder(getDatabase(), reminder.id, {
+        completionMetadata: paymentMetadata,
+      });
+      setShowPayModal(false);
+      const paidLabel =
+        paymentMetadata?.actualAmount !== null &&
+        paymentMetadata?.actualAmount !== undefined
+          ? ` (${formatCurrencyAmount(paymentMetadata.actualAmount, paymentMetadata.currency)})`
+          : '';
+      setActionMessage(
+        recurrenceRule
+          ? `Marked paid${paidLabel}! Advanced to next billing cycle.`
+          : `Marked paid${paidLabel}!`
+      );
+      await loadReminder();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to record payment.');
+    } finally {
+      setIsCompletingPayment(false);
     }
   };
 
@@ -386,6 +436,13 @@ export default function ReminderDetailScreen() {
           <Card tone="low" style={{ gap: spacing.sm }}>
             <View style={styles.pillRow}>
               <Badge label={statusLabel} tone={statusTone} />
+              {reminder.reminderType &&
+              reminder.reminderType !== REMINDER_TYPES.GENERAL ? (
+                <Badge
+                  label={getReminderTypeInfo(reminder.reminderType).label}
+                  tone="primary"
+                />
+              ) : null}
               {reminder.categoryName ? (
                 <Badge label={reminder.categoryName} tone="secondary" />
               ) : null}
@@ -420,6 +477,15 @@ export default function ReminderDetailScreen() {
               </Text>
             </View>
 
+            {reminder.advanceNoticeMinutes ? (
+              <View style={styles.dueRow}>
+                <AppIcon name="alarm" size={18} color={colors.primary} />
+                <Text style={[typography.bodySm, { color: colors.onSurface }]}>
+                  Advance notice: {formatAdvanceNoticeLabel(reminder.advanceNoticeMinutes)}
+                </Text>
+              </View>
+            ) : null}
+
             {activeSnooze ? (
               <View style={styles.dueRow}>
                 <AppIcon name="snooze" size={18} color={colors.warning} />
@@ -429,6 +495,44 @@ export default function ReminderDetailScreen() {
               </View>
             ) : null}
           </Card>
+
+          {getReminderTypeDetailRows(reminder, currencyCode).length > 0 ? (
+            <Card tone="low" style={{ gap: spacing.sm }}>
+              <View style={styles.dueRow}>
+                <AppIcon
+                  name={getReminderTypeInfo(reminder.reminderType).icon}
+                  size={18}
+                  color={colors.primary}
+                />
+                <Text style={typography.titleMd}>
+                  {getReminderTypeInfo(reminder.reminderType).label} details
+                </Text>
+              </View>
+              {getReminderTypeDetailRows(reminder, currencyCode).map((row) => (
+                <View
+                  key={row.label}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                  }}
+                >
+                  <Text style={[typography.bodySm, { color: colors.onSurfaceVariant }]}>
+                    {row.label}
+                  </Text>
+                  <Text
+                    style={[
+                      typography.labelMd,
+                      { color: colors.onSurface, flexShrink: 1, textAlign: 'right' },
+                    ]}
+                  >
+                    {row.value}
+                  </Text>
+                </View>
+              ))}
+            </Card>
+          ) : null}
 
           {isActive ? (
             <Card tone="low" style={{ gap: spacing.md }}>
@@ -491,7 +595,7 @@ export default function ReminderDetailScreen() {
                       { color: colors.onPrimary, marginTop: 4 },
                     ]}
                   >
-                    Complete
+                    {isFinancialReminder(reminder) ? 'Mark as paid' : 'Complete'}
                   </Text>
                   <Text
                     style={[
@@ -499,7 +603,13 @@ export default function ReminderDetailScreen() {
                       { color: colors.onPrimary, opacity: 0.9 },
                     ]}
                   >
-                    {recurrenceRule ? 'Finish & advance' : 'Mark finished'}
+                    {isFinancialReminder(reminder)
+                      ? recurrenceRule
+                        ? 'Log payment & advance'
+                        : 'Log payment'
+                      : recurrenceRule
+                        ? 'Finish & advance'
+                        : 'Mark finished'}
                   </Text>
                 </Pressable>
               </View>
@@ -530,6 +640,70 @@ export default function ReminderDetailScreen() {
             </Card>
           ) : null}
 
+          {isFinancialReminder(reminder) &&
+          occurrenceHistory.some((o) => o.completedAtUtc) ? (
+            <Card tone="low" style={{ gap: spacing.sm }}>
+              <View style={styles.dueRow}>
+                <AppIcon name="payments" size={18} color={colors.primary} />
+                <Text style={typography.titleMd}>Payment history</Text>
+              </View>
+              {occurrenceHistory
+                .filter((o) => o.completedAtUtc)
+                .map((o) => {
+                  const meta = o.completionMetadata ?? {};
+                  const paidCurrency =
+                    meta.currency || reminder.typeMetadata?.currency || currencyCode;
+                  const amountText =
+                    meta.actualAmount !== null && meta.actualAmount !== undefined
+                      ? formatCurrencyAmount(meta.actualAmount, paidCurrency)
+                      : reminder.typeMetadata?.amount !== null &&
+                          reminder.typeMetadata?.amount !== undefined
+                        ? formatCurrencyAmount(
+                            reminder.typeMetadata.amount,
+                            paidCurrency
+                          )
+                        : 'Paid';
+                  return (
+                    <View
+                      key={o.id}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[typography.bodySm, { color: colors.onSurface }]}>
+                          {formatEventTimestamp(o.completedAtUtc)}
+                        </Text>
+                        {meta.note ? (
+                          <Text
+                            style={[
+                              typography.bodySm,
+                              { color: colors.onSurfaceVariant, marginTop: 1 },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {meta.note}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text
+                        style={[
+                          typography.labelLg,
+                          { color: colors.success },
+                        ]}
+                      >
+                        {amountText}
+                      </Text>
+                    </View>
+                  );
+                })}
+            </Card>
+          ) : null}
+
           <Card
             tone="low"
             onPress={() => router.push(`/reminders/${reminder.id}/edit`)}
@@ -549,6 +723,70 @@ export default function ReminderDetailScreen() {
               color={colors.onSurfaceVariant}
             />
           </Card>
+
+          {isFinancialReminder(reminder) &&
+          occurrenceHistory.some((o) => o.completedAtUtc) ? (
+            <Card tone="low" style={{ gap: spacing.sm }}>
+              <View style={styles.dueRow}>
+                <AppIcon name="payments" size={18} color={colors.primary} />
+                <Text style={typography.titleMd}>Payment history</Text>
+              </View>
+              {occurrenceHistory
+                .filter((o) => o.completedAtUtc)
+                .map((o) => {
+                  const meta = o.completionMetadata ?? {};
+                  const paidCurrency =
+                    meta.currency || reminder.typeMetadata?.currency || currencyCode;
+                  const amountText =
+                    meta.actualAmount !== null && meta.actualAmount !== undefined
+                      ? formatCurrencyAmount(meta.actualAmount, paidCurrency)
+                      : reminder.typeMetadata?.amount !== null &&
+                          reminder.typeMetadata?.amount !== undefined
+                        ? formatCurrencyAmount(
+                            reminder.typeMetadata.amount,
+                            paidCurrency
+                          )
+                        : 'Paid';
+                  return (
+                    <View
+                      key={o.id}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[typography.bodySm, { color: colors.onSurface }]}>
+                          {formatEventTimestamp(o.completedAtUtc)}
+                        </Text>
+                        {meta.note ? (
+                          <Text
+                            style={[
+                              typography.bodySm,
+                              { color: colors.onSurfaceVariant, marginTop: 1 },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {meta.note}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text
+                        style={[
+                          typography.labelLg,
+                          { color: colors.success },
+                        ]}
+                      >
+                        {amountText}
+                      </Text>
+                    </View>
+                  );
+                })}
+            </Card>
+          ) : null}
 
           <Card
             tone="low"
@@ -635,6 +873,15 @@ export default function ReminderDetailScreen() {
         initialPreset={snoozePreset}
         onClose={() => setShowSnoozeSheet(false)}
         onConfirm={handleConfirmSnooze}
+      />
+
+      <CompleteBillModal
+        visible={showPayModal}
+        reminder={reminder}
+        currencyCode={currencyCode}
+        isSubmitting={isCompletingPayment}
+        onConfirm={handleConfirmPayment}
+        onClose={() => setShowPayModal(false)}
       />
     </SafeAreaView>
   );

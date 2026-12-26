@@ -146,6 +146,40 @@ describe('buildNotificationContent', () => {
     });
   });
 
+  test('formats advance-notice content in detailed mode and hides it in private mode', () => {
+    const subReminder = {
+      id: 'rem-sub',
+      title: 'Netflix',
+      reminderType: 'subscription',
+      advanceNoticeMinutes: 4320,
+      typeMetadata: {
+        provider: 'Netflix',
+        amount: 549,
+        currency: 'PHP',
+        billingCycle: 'monthly',
+        autoRenew: true,
+      },
+      dueAtUtc: '2026-12-25T08:00:00.000Z',
+    };
+
+    const detailed = buildNotificationContent(subReminder, {
+      presentationStyle: NOTIFICATION_PRESENTATION_STYLES.DETAILED,
+      kind: 'advance',
+      currencyCode: 'PHP',
+    });
+    expect(detailed.title).toBe('Netflix');
+    expect(detailed.body).toContain('Due in 3 days');
+    expect(detailed.body).toContain('₱549/mo');
+
+    const privateMode = buildNotificationContent(subReminder, {
+      presentationStyle: NOTIFICATION_PRESENTATION_STYLES.PRIVATE,
+      kind: 'advance',
+      currencyCode: 'PHP',
+    });
+    expect(privateMode.title).toBe(DEFAULT_PRIVATE_TITLE);
+    expect(privateMode.body).toBe(DEFAULT_PRIVATE_BODY);
+  });
+
   test('identifies and strips Notifee prefixed notification IDs', () => {
     const prefixed = `${NOTIFEE_ID_PREFIX}alarm-123`;
     expect(isNotifeeNotificationId(prefixed)).toBe(true);

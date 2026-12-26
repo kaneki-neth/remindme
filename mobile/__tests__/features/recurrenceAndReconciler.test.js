@@ -123,6 +123,7 @@ function createInMemoryPhase5Db({ initialReminders = [], initialRules = [], init
           status,
           acknowledged_at_utc,
           completed_at_utc,
+          completion_metadata_json,
           created_at_utc,
           updated_at_utc,
         ] = params;
@@ -134,6 +135,7 @@ function createInMemoryPhase5Db({ initialReminders = [], initialRules = [], init
           status,
           acknowledged_at_utc,
           completed_at_utc,
+          completion_metadata_json,
           created_at_utc,
           updated_at_utc,
         });
