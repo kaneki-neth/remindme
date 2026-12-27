@@ -56,6 +56,7 @@ const ICON_MAP = {
   auto_awesome: 'auto-awesome',
   alarm: 'alarm',
   event_note: 'event-note',
+  tune: 'tune',
 };
 
 export function AppIcon({ name, size = 20, color, style }) {

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   TextInput,
@@ -13,6 +13,10 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReminderCard } from '../../components/ReminderCard';
 import { ReminderQuickActionsModal } from '../../components/ReminderQuickActionsModal';
+import {
+  REMINDER_SORT_OPTIONS,
+  RemindersFilterModal,
+} from '../../components/RemindersFilterModal';
 import { TourTarget } from '../../components/TourTarget';
 import {
   AppIcon,
@@ -29,11 +33,13 @@ import {
   getMonthUtcBounds,
 } from '../../domain/dashboard/spending';
 import { isUpcomingActiveSnooze } from '../../domain/notifications/snooze';
-import { REMINDER_STATUSES } from '../../domain/reminders/constants';
+import {
+  REMINDER_PRIORITIES,
+  REMINDER_STATUSES,
+} from '../../domain/reminders/constants';
 import { OCCURRENCE_STATUSES } from '../../domain/reminders/occurrenceState';
 import {
   getReminderTypeInfo,
-  REMINDER_TYPE_OPTIONS,
   VALID_REMINDER_TYPES,
 } from '../../domain/reminders/types';
 import {
@@ -64,6 +70,13 @@ const STATE_FILTERS = [
 
 const VALID_FILTER_KEYS = new Set(STATE_FILTERS.map((f) => f.key));
 
+const PRIORITY_RANK = {
+  [REMINDER_PRIORITIES.URGENT]: 0,
+  [REMINDER_PRIORITIES.HIGH]: 1,
+  [REMINDER_PRIORITIES.NORMAL]: 2,
+  [REMINDER_PRIORITIES.LOW]: 3,
+};
+
 export default function RemindersScreen() {
   const { colors, typography, radii, spacing } = useTheme();
   const { filter, type: typeParam } = useLocalSearchParams();
@@ -79,9 +92,9 @@ export default function RemindersScreen() {
       ? requestedType
       : null
   );
-  const [showTypeFilter, setShowTypeFilter] = useState(false);
   const [categoryId, setCategoryId] = useState(null);
-  const [showCategoryFilter, setShowCategoryFilter] = useState(false);
+  const [sortBy, setSortBy] = useState('soonest');
+  const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [reminders, setReminders] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -90,6 +103,7 @@ export default function RemindersScreen() {
   const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY_CODE);
   const [quickActionTarget, setQuickActionTarget] = useState(null);
   const [isMutating, setIsMutating] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -251,7 +265,27 @@ export default function RemindersScreen() {
 
       if (q) {
         const meta = r.typeMetadata ?? {};
-        const hay = `${r.title} ${r.description ?? ''} ${r.categoryName ?? ''} ${meta.provider ?? ''} ${meta.personName ?? ''} ${meta.assetName ?? ''}`.toLowerCase();
+        const typeInfo = getReminderTypeInfo(r.reminderType);
+        const hay = [
+          r.title,
+          r.description,
+          r.categoryName,
+          r.reminderType,
+          typeInfo?.label,
+          typeInfo?.shortLabel,
+          meta.provider,
+          meta.accountReference,
+          meta.manageUrl,
+          meta.dosage,
+          meta.instructions,
+          meta.personName,
+          meta.assetName,
+          meta.intervalNote,
+          meta.serviceProvider,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -270,8 +304,79 @@ export default function RemindersScreen() {
       });
     }
 
+    if (sortBy === 'priority') {
+      return [...matched].sort((a, b) => {
+        const rankDiff =
+          (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2);
+        if (rankDiff !== 0) return rankDiff;
+        const aMs = a.dueAtUtc
+          ? new Date(a.dueAtUtc).getTime()
+          : Number.POSITIVE_INFINITY;
+        const bMs = b.dueAtUtc
+          ? new Date(b.dueAtUtc).getTime()
+          : Number.POSITIVE_INFINITY;
+        return aMs - bMs;
+      });
+    }
+
+    if (sortBy === 'newest') {
+      return [...matched].sort(
+        (a, b) =>
+          new Date(b.createdAtUtc).getTime() -
+          new Date(a.createdAtUtc).getTime()
+      );
+    }
+
     return matched;
-  }, [reminders, stateFilter, categoryId, typeFilter, searchQuery, statusMap, now]);
+  }, [reminders, stateFilter, categoryId, typeFilter, sortBy, searchQuery, statusMap, now]);
+
+  const sections = useMemo(() => {
+    if (filteredReminders.length === 0) {
+      return [];
+    }
+
+    // Group by time buckets in the default "All" soonest view for quick scanning
+    if (stateFilter === 'all' && sortBy === 'soonest') {
+      const overdue = [];
+      const today = [];
+      const upcoming = [];
+      const undated = [];
+      const nowMs = now.getTime();
+
+      for (const r of filteredReminders) {
+        if (!r.dueAtUtc) {
+          undated.push(r);
+          continue;
+        }
+        const dueMs = new Date(r.dueAtUtc).getTime();
+        const isSnoozed = Boolean(statusMap[r.id]?.isSnoozed);
+        if (!isSnoozed && dueMs < nowMs) {
+          overdue.push(r);
+        } else if (isSameLocalDay(r.dueAtUtc, now)) {
+          today.push(r);
+        } else {
+          upcoming.push(r);
+        }
+      }
+
+      const grouped = [];
+      if (overdue.length > 0) {
+        grouped.push({ key: 'overdue', title: 'Overdue', tone: 'error', data: overdue });
+      }
+      if (today.length > 0) {
+        grouped.push({ key: 'today', title: 'Due today', tone: 'primary', data: today });
+      }
+      if (upcoming.length > 0) {
+        grouped.push({ key: 'upcoming', title: 'Upcoming', tone: 'neutral', data: upcoming });
+      }
+      if (undated.length > 0) {
+        grouped.push({ key: 'undated', title: 'No due date', tone: 'neutral', data: undated });
+      }
+      return grouped;
+    }
+
+    return [{ key: 'flat', title: null, tone: 'neutral', data: filteredReminders }];
+  }, [filteredReminders, stateFilter, sortBy, statusMap, now]);
 
   const selectedCategory = useMemo(
     () => categories.find((c) => c.id === categoryId) ?? null,
@@ -282,6 +387,33 @@ export default function RemindersScreen() {
     () => (typeFilter ? getReminderTypeInfo(typeFilter) : null),
     [typeFilter]
   );
+
+  const activeFilterCount =
+    (typeFilter ? 1 : 0) +
+    (categoryId ? 1 : 0) +
+    (sortBy !== 'soonest' ? 1 : 0);
+
+  const hasAnyFilterOrSearch =
+    activeFilterCount > 0 ||
+    searchQuery.trim().length > 0 ||
+    stateFilter !== 'all';
+
+  const handleClearAllFilters = () => {
+    setSearchQuery('');
+    setTypeFilter(null);
+    setCategoryId(null);
+    setSortBy('soonest');
+    setStateFilter('all');
+  };
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await loadData();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const financialSummary = useMemo(() => {
     if (typeFilter !== 'bill' && typeFilter !== 'subscription') {
@@ -318,7 +450,7 @@ export default function RemindersScreen() {
         }
       />
 
-      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm, marginBottom: spacing.md }}>
+      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm, marginBottom: spacing.sm }}>
         <View style={styles.searchRow}>
           <View
             style={[
@@ -336,7 +468,7 @@ export default function RemindersScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search reminders"
+              placeholder="Search reminders…"
               placeholderTextColor={colors.onSurfaceVariant}
               style={[
                 typography.bodyMd,
@@ -344,35 +476,41 @@ export default function RemindersScreen() {
                 { color: colors.onSurface },
               ]}
             />
+            {searchQuery.length > 0 ? (
+              <Pressable
+                onPress={() => setSearchQuery('')}
+                hitSlop={8}
+                accessibilityLabel="Clear search"
+              >
+                <AppIcon name="close" size={17} color={colors.onSurfaceVariant} />
+              </Pressable>
+            ) : null}
           </View>
 
           <Pressable
-            onPress={() => {
-              setShowTypeFilter((v) => !v);
-              setShowCategoryFilter(false);
-            }}
+            onPress={() => setShowFiltersModal(true)}
             accessibilityRole="button"
-            accessibilityLabel="Filter by reminder type"
+            accessibilityLabel="Filters and sort"
             style={({ pressed }) => [
               styles.categoryBtn,
               {
-                backgroundColor: selectedTypeInfo
-                  ? colors.primaryContainer
-                  : colors.surfaceContainerLow,
-                borderColor: selectedTypeInfo
-                  ? 'transparent'
-                  : colors.outlineVariant,
+                backgroundColor:
+                  activeFilterCount > 0
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerLow,
+                borderColor:
+                  activeFilterCount > 0 ? 'transparent' : colors.outlineVariant,
                 borderRadius: radii.pill,
-                paddingHorizontal: spacing.sm,
+                paddingHorizontal: spacing.md,
                 opacity: pressed ? 0.8 : 1,
               },
             ]}
           >
             <AppIcon
-              name={selectedTypeInfo ? selectedTypeInfo.icon : 'auto_awesome'}
-              size={15}
+              name="tune"
+              size={18}
               color={
-                selectedTypeInfo
+                activeFilterCount > 0
                   ? colors.onPrimaryContainer
                   : colors.onSurfaceVariant
               }
@@ -381,181 +519,109 @@ export default function RemindersScreen() {
               style={[
                 typography.labelMd,
                 {
-                  color: selectedTypeInfo
-                    ? colors.onPrimaryContainer
-                    : colors.onSurfaceVariant,
-                  maxWidth: 74,
+                  color:
+                    activeFilterCount > 0
+                      ? colors.onPrimaryContainer
+                      : colors.onSurfaceVariant,
                 },
               ]}
-              numberOfLines={1}
             >
-              {selectedTypeInfo ? selectedTypeInfo.shortLabel : 'Type'}
+              {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}
             </Text>
+          </Pressable>
+        </View>
+
+        {activeFilterCount > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.activePillsRow}
+          >
             {selectedTypeInfo ? (
               <Pressable
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  setTypeFilter(null);
-                }}
-                hitSlop={8}
-                accessibilityLabel="Clear type filter"
+                onPress={() => setTypeFilter(null)}
+                style={[
+                  styles.activeFilterPill,
+                  {
+                    backgroundColor: colors.primaryContainer,
+                    borderRadius: radii.pill,
+                  },
+                ]}
               >
                 <AppIcon
+                  name={selectedTypeInfo.icon}
+                  size={14}
+                  color={colors.onPrimaryContainer}
+                />
+                <Text
+                  style={[
+                    typography.labelSm,
+                    { color: colors.onPrimaryContainer },
+                  ]}
+                >
+                  {selectedTypeInfo.shortLabel}
+                </Text>
+                <AppIcon
                   name="close"
-                  size={15}
+                  size={14}
                   color={colors.onPrimaryContainer}
                 />
               </Pressable>
             ) : null}
-          </Pressable>
 
-          {categories.length > 0 ? (
-            <Pressable
-              onPress={() => {
-                setShowCategoryFilter((v) => !v);
-                setShowTypeFilter(false);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Filter by category"
-              style={({ pressed }) => [
-                styles.categoryBtn,
-                {
-                  backgroundColor: selectedCategory
-                    ? colors.secondaryContainer
-                    : colors.surfaceContainerLow,
-                  borderColor: selectedCategory
-                    ? 'transparent'
-                    : colors.outlineVariant,
-                  borderRadius: radii.pill,
-                  paddingHorizontal: spacing.md,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <AppIcon
-                name="label"
-                size={16}
-                color={
-                  selectedCategory
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant
-                }
-              />
-              <Text
+            {selectedCategory ? (
+              <Pressable
+                onPress={() => setCategoryId(null)}
                 style={[
-                  typography.labelMd,
+                  styles.activeFilterPill,
                   {
-                    color: selectedCategory
-                      ? colors.onSecondaryContainer
-                      : colors.onSurfaceVariant,
-                    maxWidth: 88,
+                    backgroundColor: colors.secondaryContainer,
+                    borderRadius: radii.pill,
                   },
                 ]}
-                numberOfLines={1}
               >
-                {selectedCategory ? selectedCategory.name : 'Category'}
-              </Text>
-              {selectedCategory ? (
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation?.();
-                    setCategoryId(null);
-                  }}
-                  hitSlop={8}
-                  accessibilityLabel="Clear category filter"
+                <AppIcon
+                  name="label"
+                  size={14}
+                  color={colors.onSecondaryContainer}
+                />
+                <Text
+                  style={[
+                    typography.labelSm,
+                    { color: colors.onSecondaryContainer },
+                  ]}
                 >
-                  <AppIcon
-                    name="close"
-                    size={16}
-                    color={colors.onSecondaryContainer}
-                  />
-                </Pressable>
-              ) : (
-                <View
-                  style={{
-                    transform: [{ rotate: showCategoryFilter ? '90deg' : '0deg' }],
-                  }}
+                  {selectedCategory.name}
+                </Text>
+                <AppIcon
+                  name="close"
+                  size={14}
+                  color={colors.onSecondaryContainer}
+                />
+              </Pressable>
+            ) : null}
+
+            {sortBy !== 'soonest' ? (
+              <Pressable
+                onPress={() => setSortBy('soonest')}
+                style={[
+                  styles.activeFilterPill,
+                  {
+                    backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: radii.pill,
+                  },
+                ]}
+              >
+                <Text
+                  style={[typography.labelSm, { color: colors.onSurface }]}
                 >
-                  <AppIcon
-                    name="chevron_right"
-                    size={16}
-                    color={colors.onSurfaceVariant}
-                  />
-                </View>
-              )}
-            </Pressable>
-          ) : null}
-        </View>
-
-        {showTypeFilter ? (
-          <View
-            style={[
-              styles.categoryTray,
-              {
-                backgroundColor: colors.surfaceContainerLow,
-                borderColor: colors.outlineVariant,
-                borderRadius: radii.lg,
-                padding: spacing.sm,
-              },
-            ]}
-          >
-            <Chip
-              label="All types"
-              selected={typeFilter === null}
-              onPress={() => {
-                setTypeFilter(null);
-                setShowTypeFilter(false);
-              }}
-            />
-            {REMINDER_TYPE_OPTIONS.map((opt) => (
-              <Chip
-                key={opt.value}
-                label={opt.shortLabel}
-                icon={opt.icon}
-                selected={typeFilter === opt.value}
-                onPress={() => {
-                  setTypeFilter((prev) => (prev === opt.value ? null : opt.value));
-                  setShowTypeFilter(false);
-                }}
-              />
-            ))}
-          </View>
-        ) : null}
-
-        {showCategoryFilter && categories.length > 0 ? (
-          <View
-            style={[
-              styles.categoryTray,
-              {
-                backgroundColor: colors.surfaceContainerLow,
-                borderColor: colors.outlineVariant,
-                borderRadius: radii.lg,
-                padding: spacing.sm,
-              },
-            ]}
-          >
-            <Chip
-              label="All categories"
-              tone="secondary"
-              selected={categoryId === null}
-              onPress={() => {
-                setCategoryId(null);
-                setShowCategoryFilter(false);
-              }}
-            />
-            {categories.map((cat) => (
-              <Chip
-                key={cat.id}
-                label={cat.name}
-                tone="secondary"
-                selected={categoryId === cat.id}
-                onPress={() => {
-                  setCategoryId((prev) => (prev === cat.id ? null : cat.id));
-                  setShowCategoryFilter(false);
-                }}
-              />
-            ))}
-          </View>
+                  Sort:{' '}
+                  {REMINDER_SORT_OPTIONS.find((o) => o.value === sortBy)?.label}
+                </Text>
+                <AppIcon name="close" size={14} color={colors.onSurfaceVariant} />
+              </Pressable>
+            ) : null}
+          </ScrollView>
         ) : null}
 
         <TourTarget id="reminders-filters">
@@ -601,17 +667,51 @@ export default function RemindersScreen() {
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
-        <FlatList
-          data={filteredReminders}
+        <SectionList
+          sections={sections}
           keyExtractor={(item) => item.id}
+          stickySectionHeadersEnabled={false}
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
           contentContainerStyle={{
             paddingHorizontal: spacing.lg,
             paddingBottom: spacing.section,
-            gap: spacing.md,
           }}
+          ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
+          renderSectionHeader={({ section }) =>
+            section.title ? (
+              <View style={styles.sectionHeaderRow}>
+                <Text
+                  style={[
+                    typography.labelLg,
+                    {
+                      color:
+                        section.tone === 'error'
+                          ? colors.error
+                          : section.tone === 'primary'
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                    },
+                  ]}
+                >
+                  {section.title}
+                </Text>
+                <Text
+                  style={[
+                    typography.labelSm,
+                    { color: colors.onSurfaceVariant },
+                  ]}
+                >
+                  {section.data.length}
+                </Text>
+              </View>
+            ) : (
+              <View style={{ height: spacing.xs }} />
+            )
+          }
           ListHeaderComponent={
             financialSummary ? (
-              <Card tone="low" style={{ gap: spacing.xs }}>
+              <Card tone="low" style={{ gap: spacing.xs, marginBottom: spacing.md }}>
                 <View
                   style={{
                     flexDirection: 'row',
@@ -710,20 +810,45 @@ export default function RemindersScreen() {
               body={
                 stateFilter === 'active_alerts'
                   ? 'When you set a reminder to Remind me again, your scheduled follow-up will appear here.'
-                  : searchQuery || categoryId || stateFilter !== 'all'
-                    ? 'Try clearing your search or filter chips.'
+                  : hasAnyFilterOrSearch
+                    ? 'Try clearing your search or active filters.'
                     : 'Create your first reminder and it will appear right here.'
               }
-              actionLabel={stateFilter === 'all' ? 'Create reminder' : undefined}
+              actionLabel={
+                hasAnyFilterOrSearch
+                  ? 'Clear filters'
+                  : stateFilter === 'all'
+                    ? 'Create reminder'
+                    : undefined
+              }
               onAction={
-                stateFilter === 'all'
-                  ? () => router.push('/reminders/new')
-                  : undefined
+                hasAnyFilterOrSearch
+                  ? handleClearAllFilters
+                  : stateFilter === 'all'
+                    ? () => router.push('/reminders/new')
+                    : undefined
               }
             />
           }
         />
       )}
+
+      <RemindersFilterModal
+        visible={showFiltersModal}
+        typeFilter={typeFilter}
+        categoryId={categoryId}
+        sortBy={sortBy}
+        categories={categories}
+        onChangeType={setTypeFilter}
+        onChangeCategory={setCategoryId}
+        onChangeSort={setSortBy}
+        onReset={() => {
+          setTypeFilter(null);
+          setCategoryId(null);
+          setSortBy('soonest');
+        }}
+        onClose={() => setShowFiltersModal(false)}
+      />
 
       <ReminderQuickActionsModal
         visible={Boolean(quickActionTarget)}
@@ -757,15 +882,27 @@ const styles = StyleSheet.create({
   categoryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     borderWidth: 1,
     height: 44,
   },
-  categoryTray: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  activePillsRow: {
     gap: 8,
-    borderWidth: 1,
+    paddingVertical: 2,
+  },
+  activeFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    marginBottom: 8,
   },
   searchInput: {
     flex: 1,
